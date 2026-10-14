@@ -21,11 +21,20 @@ Follow these steps to get the database running for the first time:
    This will initialize the database and create the `pgbouncer.get_auth` secure function.
 
 3. **Synchronize PgBouncer Auth**:
-   Since PgBouncer requires a valid SCRAM hash to perform user lookups, run the sync script:
+   PgBouncer logs in as `POSTGRES_USER` (the `auth_user`) to look up the other users'
+   SCRAM verifiers, so it needs that user's real password:
    ```bash
-   bash sync_pgbouncer_auth.sh
+   sudo bash sync_pgbouncer_auth.sh
    ```
-   This script extracts your user's hash and updates `pgbouncer/userlist.txt`.
+   This script writes `pgbouncer/userlist.txt` with the password from `.env` (mode 600, owned by
+   the PgBouncer container user, never printed), restarts PgBouncer and verifies the login.
+   Run it again whenever you change `POSTGRES_PASSWORD`.
+   `auth_user` and `auth_dbname` in `pgbouncer/pgbouncer.ini` must match `POSTGRES_USER` and
+   `POSTGRES_DB`; the script stops if they don't.
+
+   > Storing only the SCRAM verifier there is not enough: PgBouncer can reuse a verifier only for
+   > a client that already authenticated with SCRAM, so every user other than `auth_user` fails
+   > with `server login failed: wrong password type`.
 
 4. **Verify Connectivity**:
    - Direct: `docker compose exec db psql -U your_user -d your_db`
