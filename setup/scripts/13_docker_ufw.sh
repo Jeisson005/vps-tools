@@ -34,8 +34,9 @@ UNIT="/etc/systemd/system/docker-ufw.service"
 DEFAULTS="/etc/default/docker-ufw"
 
 DOCKER_UFW_HARDEN="${DOCKER_UFW_HARDEN:-yes}"
-DOCKER_PUBLIC_TCP_PORTS="${DOCKER_PUBLIC_TCP_PORTS:-80 443 21115:21119}"
-DOCKER_PUBLIC_UDP_PORTS="${DOCKER_PUBLIC_UDP_PORTS:-21116}"
+# `-` (not `:-`): an explicitly empty value means "publish nothing", e.g. a database host.
+DOCKER_PUBLIC_TCP_PORTS="${DOCKER_PUBLIC_TCP_PORTS-80 443 21115:21119}"
+DOCKER_PUBLIC_UDP_PORTS="${DOCKER_PUBLIC_UDP_PORTS-21116}"
 
 if [[ $EUID -ne 0 ]]; then
   echo "Error: This script must be run as root or with sudo." >&2
@@ -98,8 +99,8 @@ cat > "${APPLIER}" <<'APPLIER_EOF'
 # Managed by vps-tools setup/scripts/13_docker_ufw.sh — do not edit by hand.
 set -euo pipefail
 CHAIN="DOCKER-USER"
-TCP_PORTS="${DOCKER_PUBLIC_TCP_PORTS:-80 443 21115:21119}"
-UDP_PORTS="${DOCKER_PUBLIC_UDP_PORTS:-21116}"
+TCP_PORTS="${DOCKER_PUBLIC_TCP_PORTS-80 443 21115:21119}"
+UDP_PORTS="${DOCKER_PUBLIC_UDP_PORTS-21116}"
 
 # Wait for Docker to create the chain (it is created at daemon start).
 for _ in $(seq 1 30); do

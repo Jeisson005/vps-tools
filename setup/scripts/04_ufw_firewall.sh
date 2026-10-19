@@ -9,7 +9,8 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 SSH_PORT="${SSH_PORT:-22}"
-UFW_EXTRA_PORTS="${UFW_EXTRA_PORTS:-80 443}"
+# `-` (not `:-`): an explicitly empty value means "no extra ports", e.g. a database host.
+UFW_EXTRA_PORTS="${UFW_EXTRA_PORTS-80 443}"
 ENABLE_UFW="${ENABLE_UFW:-yes}"
 
 if [[ "$ENABLE_UFW" != "yes" ]]; then

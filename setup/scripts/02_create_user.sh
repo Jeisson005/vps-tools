@@ -52,9 +52,17 @@ if [[ -n "$NEW_USER_SSH_KEY" ]]; then
   if ! grep -Fxq "$NEW_USER_SSH_KEY" "$AUTH_KEYS_FILE" 2>/dev/null; then
     echo "$NEW_USER_SSH_KEY" >> "$AUTH_KEYS_FILE"
   fi
+elif [[ -s "$AUTH_KEYS_FILE" ]]; then
+  # The user already logs in with its own keys (e.g. `ubuntu` on AWS, Lightsail, GCP):
+  # never replace them.
+  echo "--> '$AUTH_KEYS_FILE' already has keys; keeping them."
 elif [[ -f /root/.ssh/authorized_keys ]] && [[ -s /root/.ssh/authorized_keys ]]; then
   echo "--> Copying existing root authorized_keys to '$NEW_USER'..."
-  cp /root/.ssh/authorized_keys "$AUTH_KEYS_FILE"
+  # Cloud images prefix root's keys with options such as
+  # command="echo 'Please login as the user \"ubuntu\"';exit 142": copied as-is they would
+  # lock the new user out. Keep only "<type> <key> [comment]" of each line.
+  grep -oE '(ssh-(rsa|ed25519|dss)|ecdsa-sha2-[a-z0-9-]+|sk-[a-z0-9@.-]+) [A-Za-z0-9+/=]+( .*)?$' \
+    /root/.ssh/authorized_keys > "$AUTH_KEYS_FILE" || true
 else
   echo "--> Note: No SSH key provided and /root/.ssh/authorized_keys was empty."
   touch "$AUTH_KEYS_FILE"

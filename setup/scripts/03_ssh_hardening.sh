@@ -62,6 +62,9 @@ fi
 
 # Verify SSH configuration syntax
 echo "--> Testing sshd configuration syntax..."
+# Ubuntu 22.10+ activates ssh by socket: /run/sshd may not exist yet and `sshd -t` fails
+# with "Missing privilege separation directory" even when the config is fine.
+mkdir -p /run/sshd && chmod 0755 /run/sshd
 if sshd -t; then
   echo "--> Syntax OK. Reloading SSH service..."
   systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || service ssh restart

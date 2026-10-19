@@ -19,6 +19,11 @@ Follow these steps to get the database running for the first time:
    docker compose up -d
    ```
    This will initialize the database and create the `pgbouncer.get_auth` secure function.
+   The first boot restarts Postgres once while it initializes (longer with the PostGIS image).
+   Wait until it is done before the next step:
+   ```bash
+   until docker compose logs db | grep -q "init process complete" && docker compose exec -T db pg_isready -q; do sleep 3; done
+   ```
 
 3. **Synchronize PgBouncer Auth**:
    PgBouncer logs in as `POSTGRES_USER` (the `auth_user`) to look up the other users'
