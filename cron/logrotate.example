@@ -1,9 +1,16 @@
 # Logrotate configuration for vps-tools
-# To use: 
+# To use:
 # 1. Copy this file to /etc/logrotate.d/vps-tools (requires root)
-# 2. Adjust '/path/to/vps-tools' to the real absolute path.
+# 2. Adjust '/path/to/vps-tools' to the real absolute path and 'ubuntu' to the user
+#    that owns it (logrotate refuses to rotate in directories not owned by root
+#    unless 'su' says which user to act as).
+# 3. Check it: sudo logrotate -d /etc/logrotate.d/vps-tools
+#
+# Covers the nginx access/error logs, certbot renew.log, cron logs and the logs
+# that backup scripts append to (postgres/backups/*.log). Without this they grow forever.
 
-/path/to/vps-tools/*/logs/*.log {
+/path/to/vps-tools/*/logs/*.log /path/to/vps-tools/*/backups/*.log {
+    su ubuntu ubuntu
     daily
     rotate 14
     missingok
