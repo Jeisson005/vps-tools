@@ -48,6 +48,12 @@ docker compose run --rm --user root \
 docker compose run --rm --user root \
   --entrypoint chmod certbot -R a+rX /etc/letsencrypt/live /etc/letsencrypt/archive
 
+# Renewal runs as root, but certbot_init.sh (new domains) runs as ${UID}:${GID}: hand
+# logs and config back, or the next certbot_init.sh fails with "Permission denied:
+# /var/log/letsencrypt/letsencrypt.log".
+docker compose run --rm --user root \
+  --entrypoint chown certbot -R "${UID:-1000}:${GID:-1000}" /etc/letsencrypt /var/log/letsencrypt
+
 # Reload Nginx so it picks up the renewed certificate
 if docker compose ps --status=running --services | grep -q '^core$'; then
   echo "[+] Reloading Nginx configuration..."
