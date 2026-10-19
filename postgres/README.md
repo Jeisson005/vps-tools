@@ -58,6 +58,17 @@ Backups are written to `BACKUP_DIR` (default: `./backups`, i.e. `vps-tools/postg
   - `RETENTION_DAYS=14`
   - `BACKUP_EXCLUDE_DBS=postgres` (comma-separated)
 
+### Off-site copies in S3 (daily + monthly)
+- `bash scripts/backup_to_s3.sh`
+  Runs `backup_dbs.sh` and uploads this run's dumps to
+  `s3://$S3_BACKUP_BUCKET/$S3_BACKUP_PREFIX/diario/`, and on day `S3_MONTHLY_DAY` also to `.../mensual/`.
+- Retention is a lifecycle rule in the bucket (e.g. `diario/` 7 or 30 days, `mensual/` 365 days).
+  The host only needs `s3:PutObject` on its prefix: it cannot read or delete old copies.
+- Credentials: an EC2 instance role (set metadata hop limit to 2 so containers reach it) or,
+  on hosts without roles (Lightsail), `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` in `.env`.
+- Keep few local copies (`RETENTION_DAYS=3`) and skip internal DBs (`BACKUP_EXCLUDE_DBS=postgres,pgdatabase`).
+- Cron: `15 3 * * * /path/to/vps-tools/postgres/scripts/backup_to_s3.sh >> /path/to/vps-tools/postgres/backups/s3.log 2>&1`
+
 ### Cleanup (delete dumps older than N days)
 - `RETENTION_DAYS=30 bash scripts/cleanup_backups.sh`
 
