@@ -246,7 +246,7 @@ GOOGLE_TOOLS = [
                 "sync_token": {"type": "string", "description": "Incremental sync token from next_sync_token. Returns only changes since then; do not combine with time_min/time_max/q/order_by."},
                 "q": {"type": "string", "description": "Free-text search in summary, description, location and attendees."},
                 "single_events": {"type": "boolean", "default": True, "description": "Expand recurring events into individual instances (default true, best for analysis)."},
-                "order_by": {"type": "string", "enum": ["startTime", "updated"], "description": "Order (default startTime; requires single_events=false? no: startTime requires singleEvents=true)."},
+                "order_by": {"type": "string", "enum": ["startTime", "updated"], "description": "Orden de los eventos (default startTime). Se aplica localmente para no perder el next_sync_token."},
                 "show_deleted": {"type": "boolean", "description": "Include cancelled events (needed for incremental sync deletions)."},
                 "show_hidden_invitations": {"type": "boolean"},
                 "updated_min": {"type": "string", "description": "Only events modified after this RFC3339 timestamp."},
