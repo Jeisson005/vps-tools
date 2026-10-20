@@ -1,5 +1,15 @@
+import os
+import uuid
 from typing import Dict, Any, List, Optional
 from ..base import BaseMcpService
+from ...core.db import (
+    clear_google_calendar_notifications,
+    delete_google_calendar_channel,
+    get_google_calendar_channel,
+    list_google_calendar_channels,
+    list_google_calendar_notifications,
+    save_google_calendar_channel,
+)
 from .client import GoogleClient
 from .tools import GOOGLE_TOOLS
 
@@ -150,20 +160,194 @@ class GoogleService(BaseMcpService):
             return await client.gmail_thread(args.get("thread_id", ""))
         if tool_name == "google_gmail_transcribe_attachment":
             return await client.gmail_transcribe_attachment(args.get("message_id", ""), int(args.get("attachment_index") or 0), args.get("language", ""))
+        account_id = account or self.default_account_id
         if tool_name == "google_calendar_events":
             return await client.calendar_events(
                 calendar_id=args.get("calendar_id") or "primary",
                 time_min=args.get("time_min", ""), time_max=args.get("time_max", ""),
-                max_results=int(args.get("max_results") or 20),
+                time_zone=args.get("time_zone", ""),
+                max_results=int(args.get("max_results") or 0),
+                page_token=args.get("page_token", ""),
+                sync_token=args.get("sync_token", ""),
+                q=args.get("q", ""),
+                single_events=bool(args.get("single_events", True)),
+                order_by=args.get("order_by") or "startTime",
+                show_deleted=bool(args.get("show_deleted")),
+                show_hidden_invitations=bool(args.get("show_hidden_invitations")),
+                updated_min=args.get("updated_min", ""),
+                event_types=args.get("event_types"),
+                i_cal_uid=args.get("i_cal_uid", ""),
+                max_attendees=int(args.get("max_attendees") or 0),
+                private_extended_property=args.get("private_extended_property"),
+                shared_extended_property=args.get("shared_extended_property"),
+            )
+        if tool_name == "google_calendar_event_get":
+            return await client.calendar_event_get(
+                args.get("event_id", ""), calendar_id=args.get("calendar_id") or "primary",
+                time_zone=args.get("time_zone", ""),
+                max_attendees=int(args.get("max_attendees") or 0),
             )
         if tool_name == "google_calendar_create":
-            return await client.calendar_create(
-                summary=args.get("summary", ""), description=args.get("description", ""),
-                start=args.get("start", ""), end=args.get("end", ""),
-                attendees=args.get("attendees"), calendar_id=args.get("calendar_id") or "primary",
+            data = {k: v for k, v in args.items()
+                    if k not in ("calendar_id", "send_updates")}
+            return await client.calendar_event_create(
+                data, calendar_id=args.get("calendar_id") or "primary",
+                send_updates=args.get("send_updates", ""),
+            )
+        if tool_name == "google_calendar_update":
+            data = {k: v for k, v in args.items()
+                    if k not in ("event_id", "calendar_id", "patch", "send_updates")}
+            return await client.calendar_event_update(
+                args.get("event_id", ""), data,
+                calendar_id=args.get("calendar_id") or "primary",
+                patch=bool(args.get("patch", True)),
+                send_updates=args.get("send_updates", ""),
             )
         if tool_name == "google_calendar_delete":
-            return await client.calendar_delete(args.get("event_id", ""), calendar_id=args.get("calendar_id") or "primary")
+            return await client.calendar_event_delete(
+                args.get("event_id", ""), calendar_id=args.get("calendar_id") or "primary",
+                send_updates=args.get("send_updates", ""),
+            )
+        if tool_name == "google_calendar_move":
+            return await client.calendar_event_move(
+                args.get("event_id", ""), args.get("destination_calendar_id", ""),
+                calendar_id=args.get("calendar_id") or "primary",
+                send_updates=args.get("send_updates", ""),
+            )
+        if tool_name == "google_calendar_quick_add":
+            return await client.calendar_event_quick_add(
+                args.get("text", ""), calendar_id=args.get("calendar_id") or "primary",
+                send_updates=args.get("send_updates", ""),
+            )
+        if tool_name == "google_calendar_instances":
+            return await client.calendar_event_instances(
+                args.get("event_id", ""), calendar_id=args.get("calendar_id") or "primary",
+                time_min=args.get("time_min", ""), time_max=args.get("time_max", ""),
+                max_results=int(args.get("max_results") or 0),
+                page_token=args.get("page_token", ""),
+                show_deleted=bool(args.get("show_deleted")),
+                original_start=args.get("original_start", ""),
+                max_attendees=int(args.get("max_attendees") or 0),
+                time_zone=args.get("time_zone", ""),
+            )
+        if tool_name == "google_calendar_list":
+            return await client.calendar_list(
+                max_results=int(args.get("max_results") or 0),
+                page_token=args.get("page_token", ""),
+                sync_token=args.get("sync_token", ""),
+                min_access_role=args.get("min_access_role", ""),
+                show_deleted=bool(args.get("show_deleted")),
+                show_hidden=bool(args.get("show_hidden")),
+            )
+        if tool_name == "google_calendar_get":
+            return await client.calendar_get(args.get("calendar_id") or "primary")
+        if tool_name == "google_calendar_create_calendar":
+            return await client.calendar_create_calendar(
+                summary=args.get("summary", ""), description=args.get("description", ""),
+                location=args.get("location", ""), time_zone=args.get("time_zone", ""),
+            )
+        if tool_name == "google_calendar_update_calendar":
+            return await client.calendar_update_calendar(
+                args.get("calendar_id") or "primary",
+                summary=args.get("summary"), description=args.get("description"),
+                location=args.get("location"), time_zone=args.get("time_zone"),
+                patch=bool(args.get("patch", True)),
+            )
+        if tool_name == "google_calendar_delete_calendar":
+            return await client.calendar_delete_calendar(args.get("calendar_id") or "primary")
+        if tool_name == "google_calendar_clear":
+            return await client.calendar_clear(args.get("calendar_id") or "primary")
+        if tool_name == "google_calendar_list_update":
+            return await client.calendar_list_update(
+                args.get("calendar_id") or "primary",
+                default_reminders=args.get("default_reminders"),
+                color_id=args.get("color_id"), selected=args.get("selected"),
+                hidden=args.get("hidden"), summary_override=args.get("summary_override"),
+                background_color=args.get("background_color"),
+                foreground_color=args.get("foreground_color"),
+                color_rgb_format=bool(args.get("color_rgb_format")),
+            )
+        if tool_name == "google_calendar_freebusy":
+            return await client.calendar_freebusy(
+                calendar_ids=args.get("calendar_ids"),
+                time_min=args.get("time_min", ""), time_max=args.get("time_max", ""),
+                time_zone=args.get("time_zone", ""),
+                group_expansion_max=int(args.get("group_expansion_max") or 0),
+                calendar_expansion_max=int(args.get("calendar_expansion_max") or 0),
+            )
+        if tool_name == "google_calendar_colors":
+            return await client.calendar_colors()
+        if tool_name == "google_calendar_settings":
+            return await client.calendar_settings(args.get("setting_id", ""))
+        if tool_name == "google_calendar_acl_list":
+            return await client.calendar_acl_list(args.get("calendar_id") or "primary")
+        if tool_name == "google_calendar_acl_add":
+            return await client.calendar_acl_add(
+                args.get("calendar_id") or "primary", args.get("role", ""),
+                args.get("scope_type", ""), args.get("scope_value", ""),
+                send_notifications=bool(args.get("send_notifications")),
+            )
+        if tool_name == "google_calendar_acl_update":
+            return await client.calendar_acl_update(
+                args.get("calendar_id") or "primary", args.get("rule_id", ""),
+                args.get("role", ""), args.get("scope_type", ""), args.get("scope_value", ""),
+                send_notifications=bool(args.get("send_notifications")),
+            )
+        if tool_name == "google_calendar_acl_delete":
+            return await client.calendar_acl_delete(
+                args.get("calendar_id") or "primary", args.get("rule_id", ""))
+        if tool_name == "google_calendar_watch_events":
+            address = (args.get("address") or "").strip()
+            token = args.get("token") or ""
+            if not address:
+                base = (os.environ.get("MCP_PUBLIC_BASE_URL") or "").strip().rstrip("/")
+                if not base:
+                    domain = (os.environ.get("MCP_DOMAIN") or "").strip()
+                    base = f"https://{domain}" if domain else ""
+                if not base:
+                    raise RuntimeError(
+                        "Falta 'address' y MCP_PUBLIC_BASE_URL/MCP_DOMAIN no están configurados. "
+                        "Google exige una URL HTTPS pública para las notificaciones push."
+                    )
+                address = f"{base}/api/google/calendar/notifications"
+                token = token or uuid.uuid4().hex
+            channel = await client.calendar_watch_events(
+                calendar_id=args.get("calendar_id") or "primary",
+                address=address, channel_id=args.get("channel_id", ""),
+                token=token, ttl_seconds=int(args.get("ttl_seconds") or 604800),
+                event_types=args.get("event_types"),
+            )
+            channel["account"] = account_id
+            save_google_calendar_channel(channel)
+            return channel
+        if tool_name == "google_calendar_stop_watch":
+            channel_id = args.get("channel_id", "")
+            resource_id = args.get("resource_id", "")
+            stored = get_google_calendar_channel(channel_id)
+            if stored:
+                if stored.get("account") and stored["account"] != account_id:
+                    raise RuntimeError(
+                        f"El canal '{channel_id}' pertenece a la cuenta '{stored['account']}', "
+                        f"no a '{account_id}'."
+                    )
+                resource_id = resource_id or stored.get("resource_id", "")
+            result = await client.calendar_stop_channel(channel_id, resource_id)
+            delete_google_calendar_channel(channel_id)
+            return result
+        if tool_name == "google_calendar_channels":
+            channels = list_google_calendar_channels(
+                account=account_id, include_expired=bool(args.get("include_expired")))
+            return {"count": len(channels), "channels": channels}
+        if tool_name == "google_calendar_notifications":
+            limit = int(args.get("limit") or 50)
+            notifications = list_google_calendar_notifications(
+                account=account_id, channel_id=args.get("channel_id", ""), limit=limit)
+            cleared = 0
+            if args.get("clear"):
+                cleared = clear_google_calendar_notifications(
+                    account=account_id, channel_id=args.get("channel_id", ""))
+            return {"count": len(notifications), "notifications": notifications,
+                    "cleared": cleared}
         if tool_name == "google_drive_list":
             return await client.drive_list(
                 query=args.get("query", ""), page_size=int(args.get("page_size") or 20),

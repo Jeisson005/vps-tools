@@ -103,6 +103,22 @@ Es seguro: el `code` es de un solo uso, va atado al `client_id` + `redirect_uri`
 aplicación valida el `state` antes de canjearlo. Caso real: `mcp.jeisson.top` (panel MCP) — sin
 estos bloques, «Conectar con Google» / «Conectar con Microsoft» del panel fallaban siempre con 401.
 
+### 5b. Webhooks entrantes de Google (notificaciones push de Calendar)
+
+Las **notificaciones push** de Google Calendar (`events.watch`) las entrega Google por HTTP a una
+URL pública, así que esa ruta exacta también tiene que quedar fuera del Basic Auth:
+
+```nginx
+location = /api/google/calendar/notifications {
+  auth_basic off;
+  proxy_pass http://mcp-gateway:8000;
+  # …mismos proxy_set_header que el resto del vhost…
+}
+```
+
+El gateway valida el `X-Goog-Channel-Token` contra el canal creado con
+`google_calendar_watch_events`, así que solo acepta avisos del canal registrado.
+
 ---
 
 ### 6. Integrar proyectos externos sin acoplarlos

@@ -1,6 +1,7 @@
 import os
 import json
 import sqlite3
+import time
 from typing import Dict, Any, Optional, List
 from .crypto import encrypt_value, decrypt_value
 
@@ -74,7 +75,39 @@ def init_db():
         existing_cols = {row[1] for row in cursor.fetchall()}
         if "name" not in existing_cols:
             cursor.execute("ALTER TABLE service_instances ADD COLUMN name TEXT DEFAULT ''")
-        
+
+        # Google Calendar push-notification channels and received webhooks.
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS google_calendar_channels (
+                channel_id TEXT PRIMARY KEY,
+                account TEXT NOT NULL DEFAULT '',
+                calendar_id TEXT NOT NULL DEFAULT 'primary',
+                resource_id TEXT NOT NULL DEFAULT '',
+                resource_uri TEXT NOT NULL DEFAULT '',
+                token TEXT NOT NULL DEFAULT '',
+                address TEXT NOT NULL DEFAULT '',
+                expiration INTEGER NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS google_calendar_notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                channel_id TEXT NOT NULL,
+                account TEXT NOT NULL DEFAULT '',
+                calendar_id TEXT NOT NULL DEFAULT 'primary',
+                resource_state TEXT NOT NULL DEFAULT '',
+                message_number TEXT NOT NULL DEFAULT '',
+                changed TEXT NOT NULL DEFAULT '',
+                received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                payload TEXT NOT NULL DEFAULT ''
+            );
+        """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_gcal_notifications_channel
+            ON google_calendar_notifications (channel_id, id);
+        """)
+
         conn.commit()
 
 def get_service_config(service_id: str) -> Optional[Dict[str, Any]]:
@@ -294,3 +327,137 @@ def get_recent_activity(limit: int = 50) -> List[Dict[str, Any]]:
         """, (limit,))
         rows = cursor.fetchall()
         return [dict(r) for r in rows]
+
+
+# ---- Google Calendar push notification channels / notifications ----
+
+def save_google_calendar_channel(channel: Dict[str, Any]):
+    """Create or update a watch channel (used to validate incoming webhooks)."""
+    init_db()
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT INTO google_calendar_channels
+                (channel_id, account, calendar_id, resource_id, resource_uri,
+                 token, address, expiration)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(channel_id) DO UPDATE SET
+                account = excluded.account,
+                calendar_id = excluded.calendar_id,
+                resource_id = excluded.resource_id,
+                resource_uri = excluded.resource_uri,
+                token = excluded.token,
+                address = excluded.address,
+                expiration = excluded.expiration;
+        """, (
+            channel.get("channel_id", ""),
+            channel.get("account", ""),
+            channel.get("calendar_id", "primary"),
+            channel.get("resource_id", ""),
+            channel.get("resource_uri", ""),
+            channel.get("token", ""),
+            channel.get("address", ""),
+            int(channel.get("expiration") or 0),
+        ))
+        conn.commit()
+
+
+def get_google_calendar_channel(channel_id: str) -> Optional[Dict[str, Any]]:
+    if not channel_id:
+        return None
+    init_db()
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM google_calendar_channels WHERE channel_id = ?", (channel_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def list_google_calendar_channels(account: str = "", include_expired: bool = False) -> List[Dict[str, Any]]:
+    init_db()
+    query = "SELECT * FROM google_calendar_channels WHERE 1=1"
+    args: List[Any] = []
+    if account:
+        query += " AND account = ?"
+        args.append(account)
+    if not include_expired:
+        query += " AND (expiration = 0 OR expiration > ?)"
+        args.append(int(time.time() * 1000))
+    query += " ORDER BY created_at DESC"
+    with get_connection() as conn:
+        rows = conn.execute(query, args).fetchall()
+        return [dict(r) for r in rows]
+
+
+def delete_google_calendar_channel(channel_id: str):
+    if not channel_id:
+        return
+    init_db()
+    with get_connection() as conn:
+        conn.execute("DELETE FROM google_calendar_channels WHERE channel_id = ?", (channel_id,))
+        conn.commit()
+
+
+def add_google_calendar_notification(notification: Dict[str, Any]):
+    """Store a webhook delivered by Google (only headers + small payload)."""
+    init_db()
+    payload = notification.get("payload", "")
+    if not isinstance(payload, str):
+        payload = json.dumps(payload, ensure_ascii=False)
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT INTO google_calendar_notifications
+                (channel_id, account, calendar_id, resource_state,
+                 message_number, changed, payload)
+            VALUES (?, ?, ?, ?, ?, ?, ?);
+        """, (
+            notification.get("channel_id", ""),
+            notification.get("account", ""),
+            notification.get("calendar_id", "primary"),
+            notification.get("resource_state", ""),
+            notification.get("message_number", ""),
+            notification.get("changed", ""),
+            payload[:4000],
+        ))
+        # Keep the inbox bounded; notifications are hints, not the source of truth.
+        conn.execute("""
+            DELETE FROM google_calendar_notifications
+            WHERE id NOT IN (
+                SELECT id FROM google_calendar_notifications ORDER BY id DESC LIMIT 2000
+            );
+        """)
+        conn.commit()
+
+
+def list_google_calendar_notifications(
+    account: str = "", channel_id: str = "", limit: int = 50,
+) -> List[Dict[str, Any]]:
+    init_db()
+    query = "SELECT * FROM google_calendar_notifications WHERE 1=1"
+    args: List[Any] = []
+    if account:
+        query += " AND account = ?"
+        args.append(account)
+    if channel_id:
+        query += " AND channel_id = ?"
+        args.append(channel_id)
+    query += " ORDER BY id DESC LIMIT ?"
+    args.append(max(1, min(int(limit or 50), 500)))
+    with get_connection() as conn:
+        rows = conn.execute(query, args).fetchall()
+        return [dict(r) for r in rows]
+
+
+def clear_google_calendar_notifications(account: str = "", channel_id: str = "") -> int:
+    init_db()
+    query = "DELETE FROM google_calendar_notifications WHERE 1=1"
+    args: List[Any] = []
+    if account:
+        query += " AND account = ?"
+        args.append(account)
+    if channel_id:
+        query += " AND channel_id = ?"
+        args.append(channel_id)
+    with get_connection() as conn:
+        cursor = conn.execute(query, args)
+        conn.commit()
+        return cursor.rowcount

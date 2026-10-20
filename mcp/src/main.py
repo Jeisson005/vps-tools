@@ -12,7 +12,13 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from .core.db import init_db, get_recent_activity, log_activity
+from .core.db import (
+    init_db,
+    get_recent_activity,
+    log_activity,
+    add_google_calendar_notification,
+    get_google_calendar_channel,
+)
 from .core.registry import registry
 from .core.mcp_protocol import McpProtocolHandler
 from .services import AVAILABLE_SERVICES
@@ -129,6 +135,46 @@ async def health():
         "service": "mcp-gateway",
         "services": registry.list_services_status()
     }
+
+# --- Public webhooks (must be reachable without Basic Auth / MCP API Key) ---
+
+@app.post("/api/google/calendar/notifications")
+async def google_calendar_webhook(request: Request):
+    """Receive Google Calendar push notifications (events.watch).
+
+    Google only tells us that something changed. We store the hint; the agent
+    then calls google_calendar_events with a sync_token to fetch the changes.
+    """
+    channel_id = request.headers.get("X-Goog-Channel-ID", "")
+    token = request.headers.get("X-Goog-Channel-Token", "")
+    channel = get_google_calendar_channel(channel_id)
+    if not channel:
+        raise HTTPException(status_code=404, detail="Unknown Google Calendar channel")
+
+    # The token is generated/stored when the channel is created, so it proves the
+    # request really comes from the channel we registered.
+    expected = channel.get("token") or ""
+    if expected and token != expected:
+        raise HTTPException(status_code=401, detail="Invalid channel token")
+
+    try:
+        body = await request.body()
+        payload = body.decode("utf-8", errors="replace")[:4000]
+    except Exception:
+        payload = ""
+
+    add_google_calendar_notification({
+        "channel_id": channel_id,
+        "account": channel.get("account", ""),
+        "calendar_id": channel.get("calendar_id", "primary"),
+        "resource_state": request.headers.get("X-Goog-Resource-State", ""),
+        "message_number": request.headers.get("X-Goog-Message-Number", ""),
+        "changed": request.headers.get("X-Goog-Changed", ""),
+        "payload": payload,
+    })
+    log_activity("google", "calendar_webhook",
+                 "success", f"channel={channel_id} state={request.headers.get('X-Goog-Resource-State', '')}")
+    return Response(status_code=204)
 
 # --- Admin API Routes ---
 

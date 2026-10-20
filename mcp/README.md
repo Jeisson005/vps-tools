@@ -327,6 +327,37 @@ en la misma red Docker que el gateway, con **persistencia total** en su volumen 
   personales las tools se ocultan automáticamente y cualquier llamada devuelve un mensaje explicativo.
 - La transcripción de todas usa el **mismo ASR que Hermes** por defecto.
 
+### 4e. Google Calendar MCP — catálogo completo (paginado + notificaciones)
+
+> **Antes** `google_calendar_events` se cortaba en 20 eventos y no existía paginación.
+> **Ahora** recorre **todas** las páginas de `nextPageToken` (hasta 2500 por petición), con
+> orden local y `nextSyncToken` para sincronización incremental.
+
+| Tool Name | Description | Arguments |
+| :--- | :--- | :--- |
+| `google_calendar_events` | Lista eventos en un rango con **paginación completa** (sin corte a 20). Devuelve `count`, `pages`, `truncated`, `next_page_token`, `next_sync_token`. | `time_min`, `time_max`, `time_zone`, `max_results` (0 = todos), `page_token`, `sync_token`, `q`, `single_events`, `order_by`, `show_deleted`, `event_types`, `updated_min`, `i_cal_uid`, `max_attendees`, `private_extended_property`, `shared_extended_property` |
+| `google_calendar_event_get` | Un evento completo (asistentes, recordatorios, recurrencia, Meet, adjuntos). | `event_id`, `calendar_id`, `time_zone`, `max_attendees` |
+| `google_calendar_create` | Crea evento con todo el juego de opciones: todo el día/hora, asistentes, **recordatorios (push `popup` / `email`)**, `use_default_reminders`, recurrencia (RRULE), Google Meet, visibilidad, ocupado/libre, color, etiquetas, adjuntos, permisos de invitados, propiedades extendidas. | `summary`, `start`, `end` (obligatorios) + `all_day`, `time_zone`, `attendees`, `reminders`, `recurrence`, `add_google_meet`, `visibility`, `transparency`, `color_id`, `attachments`, `send_updates`, ... |
+| `google_calendar_update` | Actualiza un evento (PATCH por defecto). Cadena vacía / `[]` limpia el campo. | `event_id` + los mismos campos de create |
+| `google_calendar_delete` / `google_calendar_move` / `google_calendar_quick_add` | Borrar, mover a otro calendario, crear desde texto natural. | `event_id`, `destination_calendar_id`, `text`, `send_updates` |
+| `google_calendar_instances` | Instancias de un evento recurrente (paginación completa). | `event_id`, `time_min`, `time_max`, `max_results`, `original_start` |
+| `google_calendar_list` / `google_calendar_get` / `google_calendar_create_calendar` / `google_calendar_update_calendar` / `google_calendar_delete_calendar` / `google_calendar_clear` | Gestión de calendarios (descubrir ids, crear/borrar, vaciar eventos). | `calendar_id`, `summary`, `description`, `location`, `time_zone` |
+| `google_calendar_list_update` | Entrada de la lista de calendarios: **recordatorios por defecto del calendario** (`popup`/`email`), color, visible/oculto, `summaryOverride`. | `calendar_id`, `default_reminders`, `color_id`, `selected`, `hidden` |
+| `google_calendar_freebusy` | Disponibilidad libre/ocupado de uno o varios calendarios. | `calendar_ids`, `time_min`, `time_max`, `time_zone` |
+| `google_calendar_colors` / `google_calendar_settings` | Paleta de colores válidos y ajustes del usuario (zona horaria, locale, inicio de semana). | `setting_id` |
+| `google_calendar_acl_list/_add/_update/_delete` | Compartir el calendario (roles `freeBusyReader`/`reader`/`writer`/`owner`). | `calendar_id`, `rule_id`, `role`, `scope_type`, `scope_value` |
+| `google_calendar_watch_events` / `google_calendar_stop_watch` / `google_calendar_channels` / `google_calendar_notifications` | **Notificaciones push** (`events.watch`): crea el canal, lo detiene y lista los avisos recibidos. | `calendar_id`, `address`, `ttl_seconds`, `channel_id`, `limit`, `clear` |
+
+> **Notificaciones push (push real de Google):**
+> 1. `google_calendar_watch_events` crea el canal. Si no pasas `address`, usa
+>    `MCP_PUBLIC_BASE_URL + /api/google/calendar/notifications` (debe ser HTTPS público y
+>    **verificado por Google** en el proyecto de la API).
+> 2. El webhook entra en `POST /api/google/calendar/notifications` (exento de Basic Auth en
+>    nginx; el token del canal se valida en el gateway) y se guarda en SQLite.
+> 3. El aviso solo dice "algo cambió": se leen con `google_calendar_notifications` y luego
+>    `google_calendar_events` con `sync_token` para traer los cambios reales.
+> 4. El canal expira (TTL máximo ~7 días): hay que renovarlo.
+
 ---
 
 ## 5. Connecting AI Clients
