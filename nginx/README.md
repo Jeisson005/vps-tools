@@ -117,7 +117,9 @@ location = /api/google/calendar/notifications {
 ```
 
 El gateway valida el `X-Goog-Channel-Token` contra el canal creado con
-`google_calendar_watch_events`, así que solo acepta avisos del canal registrado.
+`google_calendar_watch_events`, así que solo acepta avisos del canal registrado. La comparación
+del token es en tiempo constante y un token inválido devuelve el mismo `404` que un canal
+inexistente (para no revelar qué canales existen).
 
 ---
 

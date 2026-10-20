@@ -353,10 +353,27 @@ en la misma red Docker que el gateway, con **persistencia total** en su volumen 
 >    `MCP_PUBLIC_BASE_URL + /api/google/calendar/notifications` (debe ser HTTPS público y
 >    **verificado por Google** en el proyecto de la API).
 > 2. El webhook entra en `POST /api/google/calendar/notifications` (exento de Basic Auth en
->    nginx; el token del canal se valida en el gateway) y se guarda en SQLite.
+>    nginx) y se guarda en SQLite.
 > 3. El aviso solo dice "algo cambió": se leen con `google_calendar_notifications` y luego
 >    `google_calendar_events` con `sync_token` para traer los cambios reales.
-> 4. El canal expira (TTL máximo ~7 días): hay que renovarlo.
+>
+> **Ciclo de vida del canal:** Google da a cada canal un TTL propio. El *default* de la API
+> son 7 días, pero el **máximo de Calendar es 30 días** (`ttl_seconds=2592000`, que es el
+> default de nuestra tool). Al expirar, Google deja de entregar avisos: el calendario sigue
+> funcionando, solo se apaga el push. Por eso:
+> - Relanzar `google_calendar_watch_events` **renueva** (para el canal anterior y crea uno
+>   nuevo con token nuevo) en vez de acumular canales.
+> - El gateway **renueva solo**: una tarea en background comprueba cada 12 h los canales que
+>   quedan a menos de 3 días de expirar y los recrea. No hay que hacer nada a mano.
+> - `google_calendar_channels` muestra `expires_at` y `expires_in_hours` de cada canal.
+>
+> **Seguridad del webhook:** la ruta es pública por necesidad (Google no puede mandar Basic
+> Auth), así que se protege con un **token secreto por canal** (`X-Goog-Channel-Token`):
+> - token ausente, incorrecto o canal desconocido → `404` (misma respuesta en todos los casos,
+>   para no filtrar qué canales existen);
+> - comparación del token en **tiempo constante** (`secrets.compare_digest`);
+> - el cuerpo se limita a 64 KB antes de leerlo, y se guarda como máximo 4 KB;
+> - solo se acepta `POST` (`GET` → 405) y el token **nunca** se devuelve en las respuestas.
 
 ---
 

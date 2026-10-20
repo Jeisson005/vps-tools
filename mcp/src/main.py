@@ -3,6 +3,7 @@ import json
 import uuid
 import asyncio
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from typing import Dict, Any, Optional
 
@@ -63,13 +64,52 @@ def _instance_status(it: Dict[str, Any]) -> Dict[str, Any]:
 # Active SSE sessions: session_id -> asyncio.Queue
 _active_sse_queues: Dict[str, asyncio.Queue] = {}
 
+# Google Calendar watch channels have a bounded lifetime (max 30 days). This
+# task renews them before they expire so push notifications never die silently.
+_WATCH_RENEW_INTERVAL = 12 * 3600       # check every 12h
+_WATCH_RENEW_THRESHOLD_MS = 3 * 86400000  # renew when < 3 days left
+
+
+async def _renew_google_watch_channels():
+    """Background loop: renews Google Calendar push channels nearing expiry."""
+    from src.core.db import list_google_calendar_channels  # noqa: F401 (import guard)
+    while True:
+        try:
+            await asyncio.sleep(60)  # small delay so startup is not blocked
+            while True:
+                try:
+                    svc = registry.get_service("google")
+                    if svc:
+                        renewed = await svc.renew_expiring_watch_channels(
+                            threshold_ms=_WATCH_RENEW_THRESHOLD_MS)
+                        for info in renewed:
+                            logger.info(
+                                "Renovado canal push de Google Calendar %s (expira %s)",
+                                info.get("channel_id"), info.get("expires_at"))
+                except Exception as e:
+                    logger.warning("Fallo renovando canales push de Calendar: %s", e)
+                await asyncio.sleep(_WATCH_RENEW_INTERVAL)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            await asyncio.sleep(_WATCH_RENEW_INTERVAL)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Initializing MCP Gateway database and services...")
     init_db()
     registry.initialize()
+    renew_task = asyncio.create_task(_renew_google_watch_channels())
     logger.info("MCP Gateway ready.")
-    yield
+    try:
+        yield
+    finally:
+        renew_task.cancel()
+        try:
+            await renew_task
+        except (asyncio.CancelledError, Exception):
+            pass
     logger.info("Shutting down MCP Gateway.")
 
 app = FastAPI(title="VPS MCP Gateway", lifespan=lifespan)
@@ -144,6 +184,11 @@ async def google_calendar_webhook(request: Request):
 
     Google only tells us that something changed. We store the hint; the agent
     then calls google_calendar_events with a sync_token to fetch the changes.
+
+    Security: the route MUST be public (Google cannot send Basic Auth), so it is
+    protected by the per-channel secret token. Unknown channel and wrong token
+    return the same 404 to avoid an enumeration oracle, the token is compared in
+    constant time and the request body is size-capped before it is read.
     """
     channel_id = request.headers.get("X-Goog-Channel-ID", "")
     token = request.headers.get("X-Goog-Channel-Token", "")
@@ -154,8 +199,16 @@ async def google_calendar_webhook(request: Request):
     # The token is generated/stored when the channel is created, so it proves the
     # request really comes from the channel we registered.
     expected = channel.get("token") or ""
-    if expected and token != expected:
-        raise HTTPException(status_code=401, detail="Invalid channel token")
+    if not expected or not secrets.compare_digest(expected, token or ""):
+        raise HTTPException(status_code=404, detail="Unknown Google Calendar channel")
+
+    # Reject oversized bodies before reading them into memory.
+    try:
+        content_length = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        content_length = 0
+    if content_length > 64 * 1024:
+        raise HTTPException(status_code=413, detail="Payload too large")
 
     try:
         body = await request.body()

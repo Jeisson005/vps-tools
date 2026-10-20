@@ -1,5 +1,8 @@
 import os
+import time
 import uuid
+import logging
+from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from ..base import BaseMcpService
 from ...core.db import (
@@ -12,6 +15,8 @@ from ...core.db import (
 )
 from .client import GoogleClient
 from .tools import GOOGLE_TOOLS
+
+logger = logging.getLogger("mcp.google")
 
 
 class GoogleService(BaseMcpService):
@@ -298,7 +303,11 @@ class GoogleService(BaseMcpService):
                 args.get("calendar_id") or "primary", args.get("rule_id", ""))
         if tool_name == "google_calendar_watch_events":
             address = (args.get("address") or "").strip()
-            token = args.get("token") or ""
+            token = (args.get("token") or "").strip()
+            # A channel is only accepted by the webhook if it has a secret token,
+            # so always generate one when the caller did not provide it.
+            if not token:
+                token = uuid.uuid4().hex
             if not address:
                 base = (os.environ.get("MCP_PUBLIC_BASE_URL") or "").strip().rstrip("/")
                 if not base:
@@ -310,15 +319,34 @@ class GoogleService(BaseMcpService):
                         "Google exige una URL HTTPS pública para las notificaciones push."
                     )
                 address = f"{base}/api/google/calendar/notifications"
-                token = token or uuid.uuid4().hex
+
+            calendar_id = args.get("calendar_id") or "primary"
+
+            # Renovar: si ya hay un canal vivo para esta cuenta+calendario, se
+            # para antes de crear el nuevo. Asi relanzar la tool renueva en vez
+            # de acumular canales (cada canal tiene su propia ventana de TTL).
+            replaced = []
+            for row in list_google_calendar_channels(account=account_id):
+                if row.get("calendar_id") != calendar_id:
+                    continue
+                try:
+                    await client.calendar_stop_channel(
+                        row["channel_id"], row.get("resource_id", ""))
+                except Exception:
+                    pass  # el canal puede haber expirado ya
+                delete_google_calendar_channel(row["channel_id"])
+                replaced.append(row["channel_id"])
+
             channel = await client.calendar_watch_events(
-                calendar_id=args.get("calendar_id") or "primary",
+                calendar_id=calendar_id,
                 address=address, channel_id=args.get("channel_id", ""),
-                token=token, ttl_seconds=int(args.get("ttl_seconds") or 604800),
+                token=token, ttl_seconds=int(args.get("ttl_seconds") or 2592000),
                 event_types=args.get("event_types"),
             )
             channel["account"] = account_id
             save_google_calendar_channel(channel)
+            if replaced:
+                channel["replaced_channels"] = replaced
             return channel
         if tool_name == "google_calendar_stop_watch":
             channel_id = args.get("channel_id", "")
@@ -337,6 +365,18 @@ class GoogleService(BaseMcpService):
         if tool_name == "google_calendar_channels":
             channels = list_google_calendar_channels(
                 account=account_id, include_expired=bool(args.get("include_expired")))
+            now_ms = int(time.time() * 1000)
+            for row in channels:
+                exp = int(row.get("expiration") or 0)
+                if exp:
+                    row["expires_at"] = datetime.fromtimestamp(
+                        exp / 1000, datetime.timezone.utc).isoformat()
+                    row["expires_in_hours"] = round((exp - now_ms) / 3600000, 1)
+                    row["expired"] = exp <= now_ms
+                else:
+                    row["expires_at"] = ""
+                    row["expires_in_hours"] = None
+                    row["expired"] = False
             return {"count": len(channels), "channels": channels}
         if tool_name == "google_calendar_notifications":
             limit = int(args.get("limit") or 50)
@@ -403,6 +443,55 @@ class GoogleService(BaseMcpService):
         if self.accounts:
             return await next(iter(self.accounts.values())).test_connection()
         return {"ok": False, "message": "No hay cuentas Google configuradas.", "details": {}}
+
+    async def renew_expiring_watch_channels(self, threshold_ms: int = 3 * 86400000) -> List[Dict[str, Any]]:
+        """Renew Google Calendar push channels that are close to expiring.
+
+        Google caps a Calendar watch channel at 30 days; without renewal the
+        push notifications would simply stop. Each channel keeps its address and
+        account, and gets a fresh secret token.
+        """
+        now_ms = int(time.time() * 1000)
+        renewed: List[Dict[str, Any]] = []
+        for row in list_google_calendar_channels(include_expired=True):
+            expiration = int(row.get("expiration") or 0)
+            if expiration and expiration - now_ms > threshold_ms:
+                continue
+            account = row.get("account") or ""
+            client = self.accounts.get(account)
+            if not client:
+                continue
+            calendar_id = row.get("calendar_id") or "primary"
+            address = row.get("address") or ""
+            if not address:
+                continue
+            try:
+                old = get_google_calendar_channel(row["channel_id"])
+                if old and old.get("resource_id"):
+                    try:
+                        await client.calendar_stop_channel(row["channel_id"], old["resource_id"])
+                    except Exception:
+                        pass
+                token = uuid.uuid4().hex
+                channel = await client.calendar_watch_events(
+                    calendar_id=calendar_id, address=address, channel_id="",
+                    token=token, ttl_seconds=2592000)
+                channel["account"] = account
+                delete_google_calendar_channel(row["channel_id"])
+                save_google_calendar_channel(channel)
+                renewed.append({
+                    "calendar_id": calendar_id,
+                    "account": account,
+                    "channel_id": channel["channel_id"],
+                    "expires_at": datetime.fromtimestamp(
+                        int(channel.get("expiration") or 0) / 1000,
+                        timezone.utc).isoformat() if channel.get("expiration") else "",
+                })
+            except Exception as e:
+                logger.warning(
+                    "No se pudo renovar el canal push %s de %s: %s",
+                    row.get("channel_id"), account, e)
+        return renewed
 
     async def test_account(self, account: str) -> Dict[str, Any]:
         return await self._resolve_client(account).test_connection()

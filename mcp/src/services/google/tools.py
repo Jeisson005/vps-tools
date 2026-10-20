@@ -561,15 +561,15 @@ GOOGLE_TOOLS = [
     },
     {
         "name": "google_calendar_watch_events",
-        "description": "Create a push-notification channel for events (events.watch). Google requires a public HTTPS address with domain verification. The channel is stored locally; incoming notifications can be read with google_calendar_notifications. Renew before expiration (default/max ~7 days).",
+        "description": "Create a push-notification channel for events (events.watch). Google requires a public HTTPS address with domain verification. Calling it again RENEWs the channel (stops the previous one for that calendar and creates a new one), so use it to refresh before the expiration shown by google_calendar_channels. The channel is stored locally; incoming notifications are read with google_calendar_notifications.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "calendar_id": _CALENDAR_ID,
                 "address": {"type": "string", "description": "HTTPS webhook URL. Omit to use MCP_PUBLIC_BASE_URL (or https://MCP_DOMAIN) + /api/google/calendar/notifications."},
                 "channel_id": {"type": "string", "description": "Unique channel id (UUID). Omit to auto-generate."},
-                "token": {"type": "string", "description": "Arbitrary secret echoed by Google in X-Goog-Channel-Token. Auto-generated when using the built-in receiver."},
-                "ttl_seconds": {"type": "integer", "default": 604800, "description": "Channel TTL in seconds (default 7 days)."},
+                "token": {"type": "string", "description": "Secret echoed by Google in X-Goog-Channel-Token. Auto-generated if omitted; the webhook rejects any notification without a valid token."},
+                "ttl_seconds": {"type": "integer", "default": 2592000, "description": "Channel lifetime in seconds. Google Calendar caps this at 2592000 (30 days); the default is the maximum."},
                 "event_types": {"type": "array", "items": {"type": "string", "enum": ["birthday", "default", "focusTime", "fromGmail", "outOfOffice", "workingLocation"]}},
                 "account": _ACCOUNT,
             },

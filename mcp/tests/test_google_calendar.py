@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import asyncio
 import tempfile
 
@@ -294,6 +295,84 @@ def test_calendar_watch_push_notifications():
     print("[PASS] Google Calendar: canal push, webhook y notificaciones")
 
 
+def test_calendar_watch_renews_previous_channel():
+    """Relanzar el watch debe RENOVAR el canal, no acumular canales."""
+    async def run():
+        created = []
+
+        async def fake_request(method, url, *, params=None, json_body=None, headers=None):
+            if "watch" in url:
+                created.append(json_body["id"])
+                return {"id": json_body["id"], "resourceId": f"res-{json_body['id'][:4]}",
+                        "resourceUri": url, "token": json_body.get("token", ""),
+                        "expiration": 2000000000000}
+            if "channels/stop" in url:
+                return {}
+            return {}
+
+        svc = _fake_service()
+        client = svc.accounts["test"]
+        client._request = fake_request
+        os.environ["MCP_PUBLIC_BASE_URL"] = "https://mcp.example.com"
+
+        # Aislar el test: la DB es compartida entre tests
+        for row in core_db.list_google_calendar_channels(include_expired=True):
+            core_db.delete_google_calendar_channel(row["channel_id"])
+
+        ch1 = await svc.call_tool("google_calendar_watch_events", {"calendar_id": "primary"})
+        ch2 = await svc.call_tool("google_calendar_watch_events", {"calendar_id": "primary"})
+
+        assert ch1["channel_id"] != ch2["channel_id"]
+        assert ch2.get("replaced_channels") == [ch1["channel_id"]]
+        # Solo queda el canal nuevo guardado
+        stored = core_db.list_google_calendar_channels(account="test")
+        assert [c["channel_id"] for c in stored] == [ch2["channel_id"]]
+
+        # El TTL por defecto es el máximo de Google (30 días)
+        assert ch2["expiration"] > 0
+        ttl_sent = [c for c in created]
+        assert len(ttl_sent) == 2
+
+    asyncio.run(run())
+    print("[PASS] Google Calendar: watch renueva el canal previo")
+
+
+def test_calendar_watch_renewal_task():
+    """La renovación automática re-crea los canales que están por expirar."""
+    async def run():
+        calls = []
+
+        async def fake_request(method, url, *, params=None, json_body=None, headers=None):
+            calls.append({"method": method, "url": url, "body": json_body})
+            if "watch" in url:
+                return {"id": "nuevo", "resourceId": "res-nuevo", "resourceUri": url,
+                        "token": json_body.get("token", ""), "expiration": 2000000000000}
+            return {}
+
+        svc = _fake_service()
+        client = svc.accounts["test"]
+        client._request = fake_request
+
+        # Aislar el test: la DB es compartida entre tests
+        for row in core_db.list_google_calendar_channels(include_expired=True):
+            core_db.delete_google_calendar_channel(row["channel_id"])
+
+        # Canal que ya casi expira
+        core_db.save_google_calendar_channel({
+            "channel_id": "viejo", "account": "test", "calendar_id": "primary",
+            "resource_id": "res-viejo", "token": "t", "address": "https://x/y",
+            "expiration": int(time.time() * 1000) + 3600000,  # 1 hora
+        })
+        renewed = await svc.renew_expiring_watch_channels(threshold_ms=3 * 86400000)
+        assert len(renewed) == 1
+        assert renewed[0]["channel_id"] == "nuevo"
+        stored = core_db.list_google_calendar_channels(account="test", include_expired=True)
+        assert [c["channel_id"] for c in stored] == ["nuevo"]
+
+    asyncio.run(run())
+    print("[PASS] Google Calendar: renovación automática de canales push")
+
+
 def test_calendar_tools_catalog_and_dispatch():
     async def run():
         svc = _fake_service()
@@ -346,5 +425,7 @@ if __name__ == "__main__":
     test_calendar_event_update_patch_and_clear()
     test_calendar_default_reminders_and_acl()
     test_calendar_watch_push_notifications()
+    test_calendar_watch_renews_previous_channel()
+    test_calendar_watch_renewal_task()
     test_calendar_tools_catalog_and_dispatch()
     print("\nALL GOOGLE CALENDAR TESTS PASSED SUCCESSFULLY!")

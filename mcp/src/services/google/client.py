@@ -1086,7 +1086,7 @@ class GoogleClient:
     # ---- Push notification channels (events.watch) ----
     async def calendar_watch_events(
         self, calendar_id: str = "primary", address: str = "",
-        channel_id: str = "", token: str = "", ttl_seconds: int = 604800,
+        channel_id: str = "", token: str = "", ttl_seconds: int = 2592000,
         event_types: Optional[list] = None,
     ) -> dict:
         if not address:
@@ -1100,7 +1100,9 @@ class GoogleClient:
         if token:
             body["token"] = token
         if ttl_seconds:
-            body["params"] = {"ttl": str(int(ttl_seconds))}
+            # Google Calendar accepts up to 30 days (2592000s) for a watch channel;
+            # anything above that is silently clamped.
+            body["params"] = {"ttl": str(min(int(ttl_seconds), 2592000))}
         params: Dict[str, Any] = {}
         self._add_repeated(params, "eventTypes", event_types)
         data = await self._request(
