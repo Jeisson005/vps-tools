@@ -93,6 +93,3 @@ tmp/
 /tmp/
 # Playwright MCP test artifacts
 **/.playwright-mcp/
-
-# Carpeta de archivos de Hermes (workspace/uploads heredados de Open WebUI): datos del usuario
-open-webui/

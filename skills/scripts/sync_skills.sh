@@ -209,6 +209,8 @@ sync_hermes() {
          "${hermes_skills}/computer-use/desktop-gui-control" \
          "${hermes_skills}/browser/browser-automation" \
          "${hermes_skills}/tools/webui-workspace" \
+         "${hermes_skills}/webui-workspace" \
+         "${hermes_skills}/workspace-files" \
          "${hermes_skills}/automation/centinela-tasks" \
          "${hermes_skills}/automation/scheduled-tasks" \
          "${hermes_skills}/productivity/clickup-tasks" \
