@@ -45,6 +45,12 @@ sentinel/tasks/*/*.log
 sentinel/cron/sentinel.tab
 sentinel/venv/
 sentinel/logs/
+# Tareas personales del usuario (vigilantes, retiradas): datos privados, solo locales
+sentinel/tasks/vigilante_*/
+sentinel/tasks_removed/
+
+# Steel: perfiles/contexto persistente del navegador (runtime)
+steel/data/
 
 # Hermes runtime memories (local-only, may contain personal data, never commit)
 hermes/memories/
@@ -87,3 +93,6 @@ tmp/
 /tmp/
 # Playwright MCP test artifacts
 **/.playwright-mcp/
+
+# Carpeta de archivos de Hermes (workspace/uploads heredados de Open WebUI): datos del usuario
+open-webui/

@@ -17,6 +17,7 @@ Verifica de punta a punta, con la configuracion VIVA de Hermes:
 Exito: exit 0 sin notificar. Fallo: notifica por bot urgente (rojo) y exit 1.
 NUNCA imprime secretos.
 """
+import datetime
 import json
 import shutil
 import subprocess
@@ -91,21 +92,38 @@ def _c3():
 
 @check("classifier_referee")
 def _c4():
+    import os
+    import time
+
     from core.classifier import ErrorCategory, _ai_referee
 
-    r = _ai_referee(
-        1,
-        "Traceback (most recent call last): ZeroDivisionError: division by zero",
-        "",
-        {"task_name": "sentinel_selftest", "description": "smoke", "language": "python",
-         "requires_browser": False},
-    )
-    assert isinstance(r, dict), "referee sin respuesta"
-    allowed = {c.value for c in ErrorCategory}
-    assert str(r.get("category", "")) in allowed or getattr(r.get("category"), "value", "") in allowed, \
-        "categoria invalida"
-    src = r.get("source", "?")
-    return "OK (categoria=%s fuente=%s)" % (getattr(r.get("category"), "value", r.get("category")), src)
+    # El referee es una llamada LLM real: puede devolver vacio (finish_reason=length
+    # en modelos de razonamiento) o fallar por un hipo del proveedor. Se le da
+    # presupuesto holgado y se reintenta antes de declarar fallo, si no la
+    # autoprueba alerta por ruido transitorio (caso 2026-10-20 00:00).
+    os.environ.setdefault("SENTINEL_AI_MAX_TOKENS", "700")
+    os.environ.setdefault("SENTINEL_AI_TIMEOUT", "40")
+
+    last = "referee sin respuesta"
+    for attempt in range(1, 4):
+        r = _ai_referee(
+            1,
+            "Traceback (most recent call last): ZeroDivisionError: division by zero",
+            "",
+            {"task_name": "sentinel_selftest", "description": "smoke", "language": "python",
+             "requires_browser": False},
+        )
+        if isinstance(r, dict):
+            allowed = {c.value for c in ErrorCategory}
+            cat = str(r.get("category", ""))
+            cat = getattr(r.get("category"), "value", cat)
+            assert cat in allowed, "categoria invalida: %s" % redact(cat, 60)
+            src = r.get("source", "?")
+            return "OK (categoria=%s fuente=%s)" % (cat, src)
+        last = "referee sin respuesta (intento %d/3)" % attempt
+        if attempt < 3:
+            time.sleep(5)
+    raise AssertionError(last)
 
 
 @check("healer_e2e")
@@ -169,14 +187,39 @@ def _c9():
     return "OK (uso %s%%)" % pct
 
 
+def _persist_report(report: str) -> None:
+    """Deja el detalle en el log que cita la alerta.
+
+    El runner captura el stdout del script y no lo escribe en el .log del cron,
+    asi que sin esto la alerta dice "revisa el log" y el log solo contiene la
+    linea generica del runner. Anexar aqui no compite con la redireccion del
+    cron (ambos abren en modo append).
+    """
+    log = SENTINEL_DIR / "logs" / "sentinel_selftest.log"
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8") as fh:
+            fh.write("\n[%s]\n%s\n" % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), report))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def main() -> int:
     print("== Autoprueba Sentinel ==")
+    report_lines = ["== Autoprueba Sentinel =="]
     for name, ok, detail in CHECKS:
-        print("[%s] %s: %s" % ("OK " if ok else "FAIL", name, detail))
+        line = "[%s] %s: %s" % ("OK " if ok else "FAIL", name, detail)
+        print(line)
+        report_lines.append(line)
+    report = "\n".join(report_lines)
     failed = [n for n, ok, _ in CHECKS if not ok]
     if not failed:
         print("== Resultado: TODO OK (%d/%d) ==" % (len(CHECKS), len(CHECKS)))
+        _persist_report(report + "\n== Resultado: TODO OK (%d/%d) ==" % (len(CHECKS), len(CHECKS)))
         return 0
+    tail = "\n== Resultado: FALLO (%s) ==" % ", ".join(failed)
+    print(tail)
+    _persist_report(report + tail)
     try:
         from core.telegram_hub import TelegramHub
 
