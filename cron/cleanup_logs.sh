@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# cleanup_logs.sh - Deletes old log files from vps-tools directories
+# cleanup_logs.sh - Deletes old log files from vps-tools and ai-assistant directories
 set -euo pipefail
 
 # Default retention: 30 days
@@ -16,6 +16,12 @@ echo "Starting log cleanup (Retention: $LOG_RETENTION_DAYS days)..."
 #   - *.log
 #   - *.log.1, *.log.2, ...
 #   - *.log.1.gz, ...
-find "$ROOT_DIR" -type f \( -name "*.log" -o -name "*.log.*" \) -mtime "+$LOG_RETENTION_DAYS" -print -delete
+# Also covers the sibling assistant repo (sentinel, steel, security, hermes logs).
+AI_ASSISTANT_DIR="${AI_ASSISTANT_DIR:-${HOME}/ai-assistant}"
+ROOTS=("$ROOT_DIR")
+[[ -d "$AI_ASSISTANT_DIR" ]] && ROOTS+=("$AI_ASSISTANT_DIR")
+# venv/ and node_modules/ are skipped: they may ship files named *.log.* that are code.
+find "${ROOTS[@]}" \( -name venv -o -name node_modules -o -name .git \) -prune -o \
+  -type f \( -name "*.log" -o -name "*.log.*" \) -mtime "+$LOG_RETENTION_DAYS" -print -delete
 
 echo "Log cleanup finished."

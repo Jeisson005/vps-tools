@@ -12,13 +12,6 @@
 !**/logs/.gitkeep
 **/*.log
 
-# Security monthly reports (generated artifacts, may list versions)
-**/security/reports/*
-!**/security/reports/.gitkeep
-
-# Security local overrides (operator-specific, never commit)
-security/baseline/local/
-
 # RustDesk runtime data and keys
 **/rustdesk/data/
 **/rustdesk/web-config/
@@ -37,26 +30,6 @@ security/baseline/local/
 
 # Filebrowser runtime data (user files, db, settings)
 **/filebrowser/data/
-
-# Sentinel runtime (aislado: crontab, venv, logs; tasks versionadas salvo smoke test)
-sentinel/tasks/verificacion_diaria/
-sentinel/tasks/*/.env
-sentinel/tasks/*/*.log
-sentinel/cron/sentinel.tab
-sentinel/venv/
-sentinel/logs/
-# Tareas personales del usuario (vigilantes, retiradas): datos privados, solo locales
-sentinel/tasks/vigilante_*/
-sentinel/tasks_removed/
-
-# Steel: perfiles/contexto persistente del navegador (runtime)
-steel/data/
-
-# Hermes runtime memories (local-only, may contain personal data, never commit)
-hermes/memories/
-
-# Hermes SOUL (personal identity, local-only — never commit)
-hermes/templates/SOUL.md
 
 # Backups / dumps
 **/backups/

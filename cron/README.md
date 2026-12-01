@@ -7,8 +7,8 @@ This folder contains `cron` configuration examples to automate maintenance tasks
 - `crontab.example`: Example crontab configurations for database backups (Postgres, Redis, MongoDB), Nginx certbot renewals, and log cleanup.
 - `cron_test.sh`: Script to verify that cron is working correctly.
 - `cleanup_logs.sh`: Script to delete old log files (default: older than 30 days).
-- `check_ram.sh`: RAM & Swap health check with Telegram alerts (hourly). Companion to `check_disk.sh`. Reuses `sentinel/.env` credentials; thresholds + anti-spam cooldown via `cron/.env`.
-- `check_disk.sh`: Disk space health check with Telegram alerts (daily). Reuses `sentinel/.env` credentials; thresholds + anti-spam cooldown via `cron/.env`.
+- `check_ram.sh`: RAM & Swap health check with Telegram alerts (hourly). Companion to `check_disk.sh`. Reuses `~/ai-assistant/sentinel/.env` credentials; thresholds + anti-spam cooldown via `cron/.env`.
+- `check_disk.sh`: Disk space health check with Telegram alerts (daily). Reuses `~/ai-assistant/sentinel/.env` credentials; thresholds + anti-spam cooldown via `cron/.env`.
 - `check_cpu.sh`: CPU load, hypervisor steal & iowait check with Telegram alerts (hourly). Saturation → urgent bot, steal-only → routine bot. `cpu.log` serves as overselling evidence.
 - `nightly_refresh.sh`: Nightly restart of `opencode-web`, `wa-jeisson` (MCP WhatsApp, con `GET /status` health-check) + `hermes-gateway.service` (puente del agente, con `GET /health` health-check) + light cleanup (docker builder cache, /tmp leftovers, journal vacuum). Never touches `steel-*`, `sentinel`, `nginx`, `headscale`. Opt-out por puente vía `REFRESH_WHATSAPP_MCP=false` / `REFRESH_HERMES_GATEWAY=false` en `cron/.env`.
 - `.env.example`: Optional overrides for the above (copy to `.env`, gitignored).

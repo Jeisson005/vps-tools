@@ -8,33 +8,16 @@ Contains:
 - [headscale/](headscale/) — Self-hosted Headscale (open-source Tailscale control server) with Headscale-UI web dashboard
 - [headscale-node/](headscale-node/) — Automated Tailscale node client connector with Exit Node routing support
 - [backup/](backup/) — Automated system-wide GPG-encrypted backups to Google Drive via Rclone & Telegram alerts
-- [opencode/](opencode/) — OpenCode AI coding assistant (CLI & Systemd Web service)
-- [hermes/](hermes/) — Hermes autonomous AI agent by Nous Research (CLI, Telegram & WhatsApp Gateway, Web Dashboard — the VPS chat UI)
-- [hermes-webui/](hermes-webui/) — Community web chat for Hermes (sessions, tools, files) at `chat.*`
-- [skills/](skills/) — Unified AI Agent skills catalog and synchronization manager for OpenCode and Hermes
 - [nginx/](nginx/) — Nginx reverse proxy, TLS (Certbot), and API Key/Basic Auth protection
-- [steel/](steel/) — Steel Browser Sandbox (isolated headless Chromium with Live Session Viewer & MCP)
-- [bash-mcp/](bash-mcp/) — Host-native Model Context Protocol server for VPS administration
-- [mcp/](mcp/) — Modular MCP Gateway & Admin Panel (isolated subroutes, schema sanitizer, starting with Passbolt)
 - [rustdesk/](rustdesk/) — RustDesk Self-Hosted Server (hbbs, hbbr) + host client
-- [sentinel/](sentinel/) — Autonomous self-healing scheduled tasks & multi-bot Telegram routing
 - [postgres/](postgres/) — Postgres database + PgBouncer connection pooler
 - [redis/](redis/) — Redis in-memory cache and key-value store
 - [mongodb/](mongodb/) — MongoDB document database
 - [cron/](cron/) — Automatic maintenance tasks, log cleanup, and examples
 
-## AI Agent Capabilities
+## AI Assistant
 
-Unified intelligence layer empowering autonomous AI agents (Hermes & OpenCode) with tools, skills, and secure host access.
-
-Agent Capabilities:
-- **Host Administration & Shell Execution** ([bash-mcp/](bash-mcp/)) — Execute bash commands, inspect logs, monitor system health, and manage Docker containers with strict JSON schema compliance.
-- **Browser Automation & Live Visualizer** ([steel/](steel/), [skills/browser-automation/](skills/browser-automation/)) — Headless Chromium sessions with DOM manipulation, form filling, captcha solving, Human-in-the-Loop live takeover, and real-time session inspection.
-- **Remote Desktop & GUI Interaction** ([desktop/](desktop/), [skills/desktop-gui-control/](skills/desktop-gui-control/)) — Visual screen capture, mouse, and keyboard control over XFCE4 desktop via KasmVNC.
-- **Self-Healing Task Supervision** ([sentinel/](sentinel/), [skills/scheduled-tasks/](skills/scheduled-tasks/)) — Proactive monitor for scheduled tasks with failure escalation, interactive Telegram diagnosis buttons, and automated healing.
-- **Multi-Platform Messaging** ([hermes/](hermes/)) — Autonomous communication across Telegram Bot and WhatsApp (Baileys) with turn interruption handling and startup alerts.
-- **Model Context Protocol (MCP) Gateway** ([mcp/](mcp/)) — Modular gateway exposing unified tools, schema sanitization, and external services to LLM agents:
-  - **Passbolt Secret Management** ([skills/passbolt/](skills/passbolt/)) — Access encrypted API keys, credentials, and passwords securely without exposing plain secrets.
+The AI assistant (Hermes, OpenCode, skills, MCP gateway, bash-mcp, Steel browser, Sentinel and the monthly security audit) lives in its own private repo, **ai-assistant**, cloned next to this one at `~/ai-assistant`. vps-tools provides the infrastructure it runs on (nginx + TLS, `desktop/`, cron maintenance).
 
 ---
 

@@ -3,13 +3,15 @@
 # Cron - VPS Disk Space Health Monitor
 # Checks disk usage against configurable thresholds and sends Telegram alerts.
 # (Moved from sentinel/scripts/ so all scheduled health checks live in cron/.)
-# Reuses sentinel/.env for Telegram credentials — no secrets stored here.
+# Reuses ai-assistant/sentinel/.env for Telegram credentials — no secrets stored here.
 # ==============================================================================
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+# Repo hermano del asistente (sentinel/.env con credenciales de Telegram, steel/)
+AI_ASSISTANT_DIR="${AI_ASSISTANT_DIR:-${HOME}/ai-assistant}"
 
 # 1. Optional local overrides (cron/.env is gitignored, see .env.example)
 if [[ -f "${SCRIPT_DIR}/.env" ]]; then
@@ -20,7 +22,7 @@ fi
 # 2. Fallback: reuse Sentinel Telegram config for vars NOT explicitly set.
 # Explicitly exported vars (even empty, e.g. TELEGRAM_CHAT_ID="") win over
 # the fallback file, so tests can run without sending real alerts.
-if [[ -f "${BASE_DIR}/sentinel/.env" ]]; then
+if [[ -f "${AI_ASSISTANT_DIR}/sentinel/.env" ]]; then
   _saved_vars=""
   for _v in TELEGRAM_CHAT_ID TELEGRAM_BOT_URGENT_TOKEN TELEGRAM_BOT_ROUTINE_TOKEN TELEGRAM_BOT_TOKEN; do
     if [[ -n "${!_v+set}" ]]; then
@@ -29,7 +31,7 @@ if [[ -f "${BASE_DIR}/sentinel/.env" ]]; then
     fi
   done
   # shellcheck disable=SC1090
-  source "${BASE_DIR}/sentinel/.env"
+  source "${AI_ASSISTANT_DIR}/sentinel/.env"
   for _v in ${_saved_vars}; do
     _tmp="_saved_${_v}"
     printf -v "${_v}" '%s' "${!_tmp}"

@@ -31,6 +31,8 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+# Repo hermano del asistente (sentinel/.env con credenciales de Telegram, steel/)
+AI_ASSISTANT_DIR="${AI_ASSISTANT_DIR:-${HOME}/ai-assistant}"
 
 if [[ -f "${SCRIPT_DIR}/.env" ]]; then
   # shellcheck disable=SC1090
@@ -49,7 +51,7 @@ CLEAN_STEEL_SESSIONS="${CLEAN_STEEL_SESSIONS:-true}"
 
 # Telegram opcional: reutiliza sentinel/.env solo para vars NO fijadas
 # explícitamente (igual que check_ram.sh / check_disk.sh).
-if [[ -f "${BASE_DIR}/sentinel/.env" ]]; then
+if [[ -f "${AI_ASSISTANT_DIR}/sentinel/.env" ]]; then
   _saved_vars=""
   for _v in TELEGRAM_CHAT_ID TELEGRAM_BOT_URGENT_TOKEN TELEGRAM_BOT_ROUTINE_TOKEN TELEGRAM_BOT_TOKEN; do
     if [[ -n "${!_v+set}" ]]; then
@@ -58,7 +60,7 @@ if [[ -f "${BASE_DIR}/sentinel/.env" ]]; then
     fi
   done
   # shellcheck disable=SC1090
-  source "${BASE_DIR}/sentinel/.env"
+  source "${AI_ASSISTANT_DIR}/sentinel/.env"
   for _v in ${_saved_vars}; do
     _tmp="_saved_${_v}"
     printf -v "${_v}" '%s' "${!_tmp}"
@@ -184,7 +186,7 @@ fi
 # --- 6. Steel sessions: liberar >24h vía API (NO reinicia contenedores) ---
 if [[ "${CLEAN_STEEL_SESSIONS}" == "true" ]]; then
   log "--- steel session cleanup ---"
-  _steel_cleanup="${BASE_DIR}/steel/scripts/cleanup_sessions.sh"
+  _steel_cleanup="${AI_ASSISTANT_DIR}/steel/scripts/cleanup_sessions.sh"
   if [[ -x "${_steel_cleanup}" ]]; then
     _out="$("${_steel_cleanup}" 2>&1)"
     log "$(printf '%s' "${_out}" | tail -n 1)"

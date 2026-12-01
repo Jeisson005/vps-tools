@@ -1,1 +1,0 @@
-# VPS MCP Gateway Package
