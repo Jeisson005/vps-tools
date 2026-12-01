@@ -30,8 +30,12 @@ fi
 
 echo "[+] Generating pre-auth key for user '${USER}' (valid for ${EXPIRATION}, ${REUSABLE})..."
 # shellcheck disable=SC2086
+# headscale 0.28+: --user takes the numeric user ID, not the name
+USER_ID="$(docker compose exec -T headscale headscale users list -o json \
+  | python3 -c 'import sys,json; n=sys.argv[1]; print(next((str(u["id"]) for u in json.load(sys.stdin) if u.get("name")==n), ""))' "${USER}")"
+[[ -n "${USER_ID}" ]] || { echo "[-] Headscale user '${USER}' not found (scripts/user.sh create ${USER})" >&2; exit 1; }
 docker compose exec headscale headscale preauthkeys create \
-  --user "${USER}" \
+  --user "${USER_ID}" \
   --expiration "${EXPIRATION}" \
   ${REUSABLE_FLAG} \
   ${TAG_FLAG}

@@ -8,10 +8,6 @@ metrics_listen_addr: 0.0.0.0:9090
 grpc_listen_addr: 0.0.0.0:50443
 grpc_allow_insecure: true
 
-ip_prefixes:
-  - ${HEADSCALE_IP_PREFIX_V4}
-  - ${HEADSCALE_IP_PREFIX_V6}
-
 noise:
   private_key_path: /var/lib/headscale/noise_private.key
 
@@ -29,6 +25,8 @@ derp:
     stun_listen_addr: "0.0.0.0:3478"
     private_key_path: /var/lib/headscale/derp_server_private.key
     automatically_add_embedded_derp_region: true
+    # Only nodes of this tailnet may relay through the embedded DERP (0.26+)
+    verify_clients: true
   urls:
     - https://controlplane.tailscale.com/derpmap/default
   paths: []
@@ -36,18 +34,27 @@ derp:
   update_frequency: 24h
 
 disable_check_updates: true
-ephemeral_node_inactivity_timeout: 30m
+node:
+  # 0 = registered nodes never expire (headscale 0.29: replaces oidc.expiry)
+  expiry: 0
+  ephemeral:
+    inactivity_timeout: 30m
 
 database:
   type: sqlite
   sqlite:
     path: /var/lib/headscale/db.sqlite
+    write_ahead_log: true
 
-acls_path: /etc/headscale/acl.json
+# Policy v2 (0.26+): users are written with a trailing "@" (e.g. "jeisson@")
+policy:
+  mode: file
+  path: /etc/headscale/acl.json
 
 dns:
   magic_dns: true
   base_domain: ${HEADSCALE_BASE_DOMAIN}
+  override_local_dns: true
   nameservers:
     split: {}
     global:

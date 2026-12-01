@@ -1,7 +1,7 @@
 services:
   headscale:
     container_name: headscale
-    image: headscale/headscale:0.24.3
+    image: headscale/headscale:0.29.8
     restart: unless-stopped
     command: serve
     security_opt:

@@ -22,12 +22,11 @@ if docker compose ps headscale | grep -q "Up"; then
   echo ""
 
   echo "=== Subnets & Exit Routes ==="
-  docker compose exec headscale headscale routes list || true
+  docker compose exec headscale headscale nodes list-routes || true
   echo ""
 
   echo "=== Pre-Auth Keys ==="
-  DEFAULT_USER="${HEADSCALE_DEFAULT_USER:-jeisson}"
-  docker compose exec headscale headscale preauthkeys list --user "${DEFAULT_USER}" || true
+  docker compose exec headscale headscale preauthkeys list || true
 else
   echo "[!] Headscale core container is not running."
 fi
