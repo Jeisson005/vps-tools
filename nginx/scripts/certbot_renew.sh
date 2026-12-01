@@ -5,10 +5,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ENV_FILE="${BASE_DIR}/.env"
 
-# Load environment configuration if available
+# Load environment configuration if available.
+# UID/EUID/PPID are readonly in bash: `source`-ing a .env that sets UID (as
+# .env.example does for docker compose) aborts the script under `set -e`,
+# before the ERR trap exists, so renewals failed silently every night
+# (Oct-Nov 2026, certificates expired). docker compose reads .env by itself;
+# here we only need the other variables.
 if [[ -f "${ENV_FILE}" ]]; then
   # shellcheck disable=SC1090
-  source "${ENV_FILE}"
+  source <(grep -vE '^[[:space:]]*(export[[:space:]]+)?(UID|EUID|PPID)=' "${ENV_FILE}")
 fi
 
 send_telegram() {
