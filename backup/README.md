@@ -1,86 +1,80 @@
 # 📦 Automated VPS Backup to Google Drive
 
-Comprehensive cloud backup suite for Linux VPS with **GPG (AES-256)** military-grade symmetric encryption, **Google Drive** synchronization via **Rclone**, active Docker database auto-discovery, and **GFS (Grandfather-Father-Son)** retention policy.
+Encrypted, deduplicated, incremental backups of the VPS with **restic**, stored in **Google Drive** through **Rclone**, with consistent dumps of every running Docker database and a daily/weekly/monthly retention policy.
+
+> The previous full-archive GPG backup (`scripts/backup.sh`) is kept as **legacy** (see the end of this file). The daily job is `scripts/restic_backup.sh`.
 
 ---
 
 ## 🎯 Key Features
 
-1. **Full Home & Config Backup by Default:**
-   * Archives user home directory (`$HOME`: projects, configs, `.bashrc`, SSH keys, `.env` files).
-   * **Smart Exclusions:** Automatically skips heavy caches (`.cache/`, `.npm/`), `node_modules/`, Python virtual environments (`venv/`, `.venv/`), and massive log files to keep archives fast and lightweight.
-2. **Active Database Auto-Discovery:**
-   * Automatically detects running Docker containers for **PostgreSQL**, **MySQL/MariaDB**, **MongoDB**, and **Redis**.
-   * Executes consistent database dumps (`pg_dumpall`, `mysqldump`, `mongodump`, `redis bgsave`) into staging before compression.
-3. **End-to-End Encryption (GPG AES-256):**
-   * No plaintext passwords, keys, or databases are sent to Google Drive.
-   * Files are encrypted on the host before transmission.
-4. **GFS Retention Policy (19 Backups Max):**
-   * **7 Daily:** Retains the last 7 daily archives in `vps-tools-backups/daily/`.
-   * **12 Monthly:** Retains 1 snapshot per month for the last 12 months in `vps-tools-backups/monthly/`.
-   * **Manual Backups:** Saved permanently in `vps-tools-backups/manual/` (never expired).
+1. **Home & config backup:** `$HOME` (projects, configs, `.env` files, SSH keys). Heavy caches, `node_modules/`, virtualenvs, `.git/` and rotated logs are skipped (`config/exclude.list`, shared with the legacy script).
+2. **Database dumps detected by image, not by name** (`scripts/db_dumps.sh`):
+   * MySQL / MariaDB / Percona → `mariadb-dump`/`mysqldump --all-databases --single-transaction`
+   * PostgreSQL / PostGIS / pgvector → `pg_dumpall`
+   * MongoDB → `mongodump --archive --gzip`
+   * Redis / Valkey → `redis-cli --rdb`
+   * Credentials come from each container's own environment (`MYSQL_ROOT_PASSWORD`, `POSTGRES_USER`, …); nothing is stored here.
+   * Every dump is validated (gzip + end-of-dump marker). A failed dump sends a Telegram alert even if the file backup succeeded.
+3. **Incremental + deduplicated:** only changed chunks are uploaded each night; every snapshot is still a full point-in-time view.
+4. **Encrypted end to end:** the restic repository is encrypted with `BACKUP_ENCRYPTION_KEY` (or `RESTIC_PASSWORD`). **Keep that key in your password manager** — without it nothing can be restored.
+5. **Retention:** 7 daily, 4 weekly, 12 monthly snapshots. On Sundays: `prune` + `check --read-data-subset=2%` (rotating integrity verification).
 
 ---
 
 ## 🚀 Quick Setup
 
-### 1. Link Google Drive with Rclone (Once)
-
-Run the interactive setup helper:
 ```bash
-./scripts/setup_rclone.sh
+./scripts/setup_rclone.sh          # once: link Google Drive as remote "gdrive"
+./scripts/install_restic.sh        # restic + jq
+cp .env.example .env && chmod 600 .env && nano .env   # BACKUP_ENCRYPTION_KEY, RCLONE_REMOTE, Telegram
+./scripts/restic_backup.sh manual  # first run: initialises the repo and uploads everything
 ```
-The helper installs `rclone` and guides configuration under the remote name `gdrive`.
 
-### 2. Configure Environment Variables
-
-Copy the template and set your master encryption key:
-```bash
-cp .env.example .env
-chmod 600 .env
-nano .env
-```
-Ensure you define:
-* `BACKUP_ENCRYPTION_KEY`: A secure passphrase to encrypt/decrypt backups.
-* `RCLONE_REMOTE=gdrive:vps-tools-backups`
+Repository location: `rclone:gdrive:vps-tools-restic` (override with `RESTIC_REPOSITORY`).
 
 ---
 
 ## 💻 Usage
 
-### Run Daily Backup (GFS rotation)
+Load the environment once per shell to use restic directly:
+
 ```bash
-./scripts/backup.sh
-# Or explicitly:
-./scripts/backup.sh daily
+cd ~/vps-tools/backup
+set -a; source <(grep -vE '^(UID|EUID|PPID)=' .env); set +a
+export RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-rclone:gdrive:vps-tools-restic}"
+export RESTIC_PASSWORD="${RESTIC_PASSWORD:-$BACKUP_ENCRYPTION_KEY}"
+alias r='restic -o rclone.args="serve restic --stdio --drive-use-trash=false --tpslimit 8"'
 ```
 
-### Run Manual Backup (Permanent, does not expire)
-```bash
-./scripts/backup.sh manual
-```
+| Task | Command |
+|---|---|
+| List snapshots | `r snapshots` |
+| Browse a snapshot | `r ls latest /home/jeisson/projects` |
+| Restore one file/folder | `r restore latest --target /tmp/restore --include /home/jeisson/vps-tools/nginx/.env` |
+| Restore a DB dump | `r restore latest --target /tmp/restore --include /var/tmp/vps-backups/db_dumps` |
+| Mount all snapshots (FUSE) | `mkdir /tmp/rmnt && r mount /tmp/rmnt` |
+| Full integrity check | `r check --read-data` (downloads everything; slow) |
 
-### List Backups on Google Drive (Daily, Monthly, Manual)
-```bash
-./scripts/restore.sh list
-```
-
-### Test Backup Integrity (Download & verify without extracting)
-```bash
-./scripts/restore.sh test backup_daily_20260830_030000.tar.gz.gpg
-```
-
-### Restore Files to a Target Directory
-```bash
-./scripts/restore.sh restore backup_daily_20260830_030000.tar.gz.gpg /tmp/restore_dest
-```
+Restoring a MySQL/MariaDB dump: `zcat mysql_<container>.sql.gz | docker exec -i <container> sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot'`.
+PostgreSQL: `zcat pg_<container>.sql.gz | docker exec -i <container> psql -U postgres`.
 
 ---
 
 ## ⏰ Cron Scheduling
 
-To execute backups automatically every morning at **3:30 AM**:
-
 ```cron
-30 3 * * * /path/to/vps-tools/backup/scripts/backup.sh >> /path/to/vps-tools/cron/logs/backup.log 2>&1
+30 3 * * * /path/to/vps-tools/backup/scripts/restic_backup.sh >> /path/to/vps-tools/cron/logs/backup_$(date +\%Y\%m).log 2>&1
+```
+
+---
+
+## 🗄️ Legacy: full GPG archives (`scripts/backup.sh`)
+
+The original script builds a full `tar.gz` of `$HOME` every night, encrypts it with GPG AES-256 and uploads it to `vps-tools-backups/{daily,monthly,manual}/`. It is no longer scheduled. Existing archives can still be listed, tested and restored:
+
+```bash
+./scripts/restore.sh list
+./scripts/restore.sh test backup_daily_20260830_030000.tar.gz.gpg
+./scripts/restore.sh restore backup_daily_20260830_030000.tar.gz.gpg /tmp/restore_dest
 ```

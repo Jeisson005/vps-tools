@@ -105,65 +105,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 3. Auto-discover & Dump Active Databases from Docker
-if command -v docker &>/dev/null && docker ps -q &>/dev/null; then
-  echo "[+] Inspecting active Docker containers for databases..."
-
-  # PostgreSQL Auto-Discovery
-  PG_CONTAINERS=$(docker ps --format '{{.Names}}' | grep -iE 'postgres|psql|db' || true)
-  for c in ${PG_CONTAINERS}; do
-    # Check if container actually has pg_dumpall or psql
-    if docker exec "${c}" which pg_dumpall &>/dev/null; then
-      echo "  [pg] Dumping PostgreSQL from container '${c}'..."
-      # Attempt pg_dumpall with user postgres or default
-      if docker exec "${c}" pg_dumpall -U postgres 2>/dev/null | gzip > "${DB_DUMP_DIR}/pg_${c}_dump.sql.gz"; then
-        echo "  [pg] ✓ PostgreSQL dump complete for '${c}' ($(du -sh "${DB_DUMP_DIR}/pg_${c}_dump.sql.gz" | cut -f1))"
-      else
-        echo "  [pg] ⚠️ pg_dumpall failed with default user 'postgres' on '${c}', skipping."
-        rm -f "${DB_DUMP_DIR}/pg_${c}_dump.sql.gz" 2>/dev/null || true
-      fi
-    fi
-  done
-
-  # MySQL / MariaDB Auto-Discovery
-  MYSQL_CONTAINERS=$(docker ps --format '{{.Names}}' | grep -iE 'mysql|mariadb' || true)
-  for c in ${MYSQL_CONTAINERS}; do
-    if docker exec "${c}" which mysqldump &>/dev/null; then
-      echo "  [mysql] Dumping MySQL from container '${c}'..."
-      if docker exec "${c}" mysqldump --all-databases -u root 2>/dev/null | gzip > "${DB_DUMP_DIR}/mysql_${c}_dump.sql.gz"; then
-        echo "  [mysql] ✓ MySQL dump complete for '${c}' ($(du -sh "${DB_DUMP_DIR}/mysql_${c}_dump.sql.gz" | cut -f1))"
-      else
-        rm -f "${DB_DUMP_DIR}/mysql_${c}_dump.sql.gz" 2>/dev/null || true
-      fi
-    fi
-  done
-
-  # MongoDB Auto-Discovery
-  MONGO_CONTAINERS=$(docker ps --format '{{.Names}}' | grep -iE 'mongo' || true)
-  for c in ${MONGO_CONTAINERS}; do
-    if docker exec "${c}" which mongodump &>/dev/null; then
-      echo "  [mongo] Dumping MongoDB from container '${c}'..."
-      if docker exec "${c}" mongodump --archive 2>/dev/null | gzip > "${DB_DUMP_DIR}/mongo_${c}_dump.archive.gz"; then
-        echo "  [mongo] ✓ MongoDB dump complete for '${c}'"
-      else
-        rm -f "${DB_DUMP_DIR}/mongo_${c}_dump.archive.gz" 2>/dev/null || true
-      fi
-    fi
-  done
-
-  # Redis Auto-Discovery
-  REDIS_CONTAINERS=$(docker ps --format '{{.Names}}' | grep -iE 'redis' || true)
-  for c in ${REDIS_CONTAINERS}; do
-    if docker exec "${c}" which redis-cli &>/dev/null; then
-      echo "  [redis] Requesting BGSAVE from container '${c}'..."
-      docker exec "${c}" redis-cli bgsave &>/dev/null || true
-      sleep 2
-      if docker cp "${c}:/data/dump.rdb" "${DB_DUMP_DIR}/redis_${c}_dump.rdb" 2>/dev/null; then
-        echo "  [redis] ✓ Redis dump saved for '${c}'"
-      fi
-    fi
-  done
-fi
+# 3. Database dumps (detection by image + validation, shared with restic_backup.sh)
+echo "[+] Dumping running database containers..."
+"${SCRIPT_DIR}/db_dumps.sh" "${DB_DUMP_DIR}" || send_telegram "⚠️ *Falló el volcado de alguna base de datos*%0A$(tr '\n' ';' < "${DB_DUMP_DIR}/FAILED" 2>/dev/null)"
+rm -f "${DB_DUMP_DIR}/FAILED"
 
 # 4. Empaquetado del Sistema con Filtros de Exclusión
 echo "[+] Creating archive from ${SOURCE_DIR}..."

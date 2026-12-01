@@ -7,7 +7,7 @@ Contains:
 - [desktop/](desktop/) — Remote Desktop (XFCE4, KasmVNC HTML5 Web Desktop, XRDP)
 - [headscale/](headscale/) — Self-hosted Headscale (open-source Tailscale control server) with Headscale-UI web dashboard
 - [headscale-node/](headscale-node/) — Automated Tailscale node client connector with Exit Node routing support
-- [backup/](backup/) — Automated system-wide GPG-encrypted backups to Google Drive via Rclone & Telegram alerts
+- [backup/](backup/) — Incremental encrypted backups (restic) of $HOME + every Docker database to Google Drive, with Telegram alerts
 - [nginx/](nginx/) — Nginx reverse proxy, TLS (Certbot), and API Key/Basic Auth protection
 - [rustdesk/](rustdesk/) — RustDesk Self-Hosted Server (hbbs, hbbr) + host client
 - [postgres/](postgres/) — Postgres database + PgBouncer connection pooler
