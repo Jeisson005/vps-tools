@@ -1,6 +1,6 @@
 services:
   filebrowser:
-    image: ${FILEBROWSER_IMAGE:-filebrowser/filebrowser:s6}
+    image: ${FILEBROWSER_IMAGE:-filebrowser/filebrowser:v2.63.23-s6}
     container_name: filebrowser
     restart: unless-stopped
     security_opt:

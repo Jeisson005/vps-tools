@@ -53,7 +53,7 @@ services:
           memory: ${POSTGRES_MEM_RESERVATION}
 
   pgbouncer:
-    image: "edoburu/pgbouncer:v1.25.1-p0"
+    image: "edoburu/pgbouncer:v1.26.1-p0"
     env_file:
       - .env
     depends_on:

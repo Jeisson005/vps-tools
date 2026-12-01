@@ -1,6 +1,6 @@
 services:
   core:
-    image: nginx:1.28.1-alpine
+    image: nginx:1.30.8-alpine
     restart: unless-stopped
     cpus: "${NGINX_CPUS_LIMIT:-0.25}"
     mem_limit: "${NGINX_MEM_LIMIT:-64M}"
@@ -58,7 +58,7 @@ services:
       # so the stack boots on any VPS, with or without those projects.
 
   certbot:
-    image: certbot/certbot:v5.2.2
+    image: certbot/certbot:v5.10.0
     # Service intended to be run on-demand:
     # docker compose run --rm certbot <comando>
     profiles:
