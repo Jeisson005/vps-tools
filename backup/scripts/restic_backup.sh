@@ -84,6 +84,8 @@ if ! "${R[@]}" cat config >/dev/null 2>&1; then
   log "repository not found, initialising"
   "${R[@]}" init
 fi
+# Remove stale repo locks left by an interrupted run (only locks of dead processes)
+"${R[@]}" unlock 2>/dev/null || true
 
 # 1. Database dumps (failures are reported but do not stop the file backup)
 log "database dumps"
