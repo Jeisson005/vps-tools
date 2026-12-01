@@ -15,6 +15,11 @@ if [[ -f "${ENV_FILE}" ]]; then
   # shellcheck disable=SC1090
   source <(grep -vE '^[[:space:]]*(export[[:space:]]+)?(UID|EUID|PPID)=' "${ENV_FILE}")
 fi
+# The certbot container runs as the UID/GID from .env (docker compose), which can
+# differ from the user running this script: hand files back to THAT owner.
+CERT_UID="$(grep -E '^[[:space:]]*UID=' "${ENV_FILE}" 2>/dev/null | tail -1 | cut -d= -f2 | tr -d "\"' ")"
+CERT_GID="$(grep -E '^[[:space:]]*GID=' "${ENV_FILE}" 2>/dev/null | tail -1 | cut -d= -f2 | tr -d "\"' ")"
+CERT_UID="${CERT_UID:-1000}"; CERT_GID="${CERT_GID:-1000}"
 
 send_telegram() {
   local msg="$1"
@@ -53,11 +58,11 @@ docker compose run --rm --user root \
 docker compose run --rm --user root \
   --entrypoint chmod certbot -R a+rX /etc/letsencrypt/live /etc/letsencrypt/archive
 
-# Renewal runs as root, but certbot_init.sh (new domains) runs as ${UID}:${GID}: hand
+# Renewal runs as root, but certbot_init.sh (new domains) runs as UID:GID from .env: hand
 # logs and config back, or the next certbot_init.sh fails with "Permission denied:
 # /var/log/letsencrypt/letsencrypt.log".
 docker compose run --rm --user root \
-  --entrypoint chown certbot -R "${UID:-1000}:${GID:-1000}" /etc/letsencrypt /var/log/letsencrypt
+  --entrypoint chown certbot -R "${CERT_UID}:${CERT_GID}" /etc/letsencrypt /var/log/letsencrypt
 
 # Reload Nginx so it picks up the renewed certificate
 if docker compose ps --status=running --services | grep -q '^core$'; then

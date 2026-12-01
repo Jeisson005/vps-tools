@@ -1,0 +1,70 @@
+# Beszel: lightweight host + container monitoring (hub UI + local agent).
+# Hub is only reachable via nginx (beszel.<domain>) or 127.0.0.1:${BESZEL_PORT}.
+# The agent talks to the hub over a unix socket (no open agent port).
+services:
+  beszel:
+    image: ${BESZEL_IMAGE:-henrygd/beszel:0.21.2}
+    container_name: beszel
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "${BESZEL_CPUS_LIMIT:-0.50}"
+          memory: "${BESZEL_MEM_LIMIT:-256M}"
+    environment:
+      APP_URL: ${BESZEL_APP_URL:-http://localhost:8090}
+      USER_EMAIL: ${BESZEL_ADMIN_EMAIL:-}
+      USER_PASSWORD: ${BESZEL_ADMIN_PASSWORD:-}
+      CHECK_UPDATES: "true"
+    ports:
+      - "127.0.0.1:${BESZEL_PORT:-8090}:8090"
+    volumes:
+      - ./data/hub:/beszel_data
+      - ./data/socket:/beszel_socket
+    healthcheck:
+      test: ["CMD", "/beszel", "health", "--url", "http://localhost:8090"]
+      interval: 120s
+      timeout: 5s
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options: { max-size: "10m", max-file: "3" }
+    networks:
+      - default
+      - nginx-network
+
+  beszel-agent:
+    image: ${BESZEL_AGENT_IMAGE:-henrygd/beszel-agent:0.21.2}
+    container_name: beszel-agent
+    restart: unless-stopped
+    network_mode: host          # real host network stats
+    deploy:
+      resources:
+        limits:
+          cpus: "${BESZEL_AGENT_CPUS_LIMIT:-0.25}"
+          memory: "${BESZEL_AGENT_MEM_LIMIT:-128M}"
+    environment:
+      LISTEN: /beszel_socket/beszel.sock
+      KEY: ${BESZEL_AGENT_KEY:-}
+      # Extra mounts to report (comma separated), e.g. /mnt/data
+      EXTRA_FILESYSTEMS: ${BESZEL_EXTRA_FILESYSTEMS:-}
+    volumes:
+      - ./data/agent:/var/lib/beszel-agent
+      - ./data/socket:/beszel_socket
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "/agent", "health"]
+      interval: 120s
+      timeout: 5s
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  default:
+  nginx-network:
+    name: ${NGINX_NETWORK:-nginx_default}
+    external: true

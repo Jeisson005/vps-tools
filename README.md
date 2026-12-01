@@ -13,6 +13,7 @@ Contains:
 - [postgres/](postgres/) — Postgres database + PgBouncer connection pooler
 - [redis/](redis/) — Redis in-memory cache and key-value store
 - [mongodb/](mongodb/) — MongoDB document database
+- [beszel/](beszel/) — Host & per-container monitoring (Beszel hub + agent) with history and Telegram alerts
 - [cron/](cron/) — Automatic maintenance tasks, log cleanup, and examples
 
 ## AI Assistant
