@@ -78,3 +78,9 @@ The script installs the pinned `.deb`, writes `~/.config/rustdesk/RustDesk2.toml
 ./scripts/status.sh  # container status + server public key
 sudo systemctl status rustdesk-host@jeisson  # host client
 ```
+
+> **Healthcheck:** la imagen oficial solo contiene los binarios `hbbs`/`hbbr` (sin shell ni `nc`), así que el healthcheck interno está desactivado (`docker ps` no muestra estado de salud). Para verificar que escuchan, desde el host:
+>
+> ```bash
+> for p in 21115 21116 21117; do nc -z -w2 127.0.0.1 $p && echo "$p OK" || echo "$p CAÍDO"; done
+> ```

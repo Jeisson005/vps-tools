@@ -21,12 +21,11 @@ services:
       - "21116:21116"
       - "21116:21116/udp"
       - "21118:21118"
+    # La imagen oficial solo trae los binarios hbbs/hbbr (sin /bin/sh ni nc), así que
+    # cualquier healthcheck interno falla siempre y marca "unhealthy" en falso.
+    # Los puertos se verifican desde el host (ver README).
     healthcheck:
-      test: ["CMD-SHELL", "nc -z 127.0.0.1 21115 || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+      disable: true
     logging:
       driver: "json-file"
       options:
@@ -58,12 +57,11 @@ services:
     ports:
       - "21117:21117"
       - "21119:21119"
+    # La imagen oficial solo trae los binarios hbbs/hbbr (sin /bin/sh ni nc), así que
+    # cualquier healthcheck interno falla siempre y marca "unhealthy" en falso.
+    # Los puertos se verifican desde el host (ver README).
     healthcheck:
-      test: ["CMD-SHELL", "nc -z 127.0.0.1 21117 || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+      disable: true
     logging:
       driver: "json-file"
       options:
