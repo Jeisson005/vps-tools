@@ -63,15 +63,21 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y \
 
 # 2. Install KasmVNC if not present
 echo "--> [2/6] Verifying / Installing KasmVNC Server..."
-if ! command -v vncserver &>/dev/null || ! command -v kasmvncpasswd &>/dev/null; then
-  echo "--> Downloading KasmVNC Noble/Ubuntu package..."
+KASMVNC_VERSION="${KASMVNC_VERSION:-1.5.2}"
+KASMVNC_INSTALLED="$(dpkg-query -W -f='${Version}' kasmvncserver 2>/dev/null | cut -d- -f1 || true)"
+if [[ "${KASMVNC_INSTALLED}" != "${KASMVNC_VERSION}" ]]; then
+  # Packages are published per distro codename (ubuntu_resolute, ubuntu_noble, debian_trixie...)
+  . /etc/os-release
+  KASM_ARCH="$(dpkg --print-architecture)"
+  KASM_DEB="kasmvncserver_${ID}_${VERSION_CODENAME}_${KASMVNC_VERSION}_${KASM_ARCH}.deb"
+  echo "--> Installing KasmVNC ${KASMVNC_VERSION} (${KASM_DEB}; installed: ${KASMVNC_INSTALLED:-none})..."
   TMP_DEB="/tmp/kasmvncserver.deb"
-  wget -q -O "$TMP_DEB" "https://github.com/kasmtech/KasmVNC/releases/download/v1.5.0/kasmvncserver_noble_1.5.0_amd64.deb"
+  wget -q -O "$TMP_DEB" "https://github.com/kasmtech/KasmVNC/releases/download/v${KASMVNC_VERSION}/${KASM_DEB}"
   apt-get install -y "$TMP_DEB"
   rm -f "$TMP_DEB"
-  echo "--> KasmVNC installed successfully."
+  echo "--> KasmVNC ${KASMVNC_VERSION} installed (restart kasmvnc@<user> to load it)."
 else
-  echo "--> KasmVNC is already installed."
+  echo "--> KasmVNC ${KASMVNC_VERSION} is already installed."
 fi
 
 # Add user to ssl-cert group if exists (required by xrdp / kasmvnc)
