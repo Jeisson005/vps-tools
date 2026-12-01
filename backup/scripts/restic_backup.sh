@@ -17,6 +17,8 @@
 # Usage: restic_backup.sh [daily|manual]
 # ==============================================================================
 set -euo pipefail
+# cron runs with PATH=/usr/bin:/bin: make the official restic/rclone in /usr/local/bin win
+export PATH="/usr/local/bin:${PATH}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
