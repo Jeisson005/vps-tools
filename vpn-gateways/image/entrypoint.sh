@@ -130,7 +130,14 @@ up=(up --login-server="${HEADSCALE_SERVER_URL:-https://headscale.jeisson.top}"
     --hostname="vpn-${GW_NAME:-gateway}" --advertise-routes="${GW_ROUTES:-}"
     --advertise-exit-node="$([[ "${GW_EXIT_NODE:-no}" == "yes" ]] && echo true || echo false)"
     --accept-dns=false --accept-routes=false --snat-subnet-routes=true --timeout=60s)
-state="$("${ts[@]}" status --json 2>/dev/null | jq -r .BackendState || true)"
+# Right after start tailscaled reports NoState while it loads its state file.
+state=""
+for _ in $(seq 1 20); do
+  state="$("${ts[@]}" status --json 2>/dev/null | jq -r .BackendState || true)"
+  [[ -n "${state}" && "${state}" != "NoState" ]] && break
+  sleep 1
+done
+log "Tailscale state: ${state:-unknown}"
 if [[ "${state}" == "NeedsLogin" || "${state}" == "NoState" || -z "${state}" ]]; then
   [[ -n "${TS_AUTHKEY:-}" ]] || die "not registered in Headscale and no TS_AUTHKEY (scripts/up.sh generates one)"
   up+=(--authkey="${TS_AUTHKEY}")
