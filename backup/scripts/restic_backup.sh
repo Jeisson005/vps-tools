@@ -42,7 +42,10 @@ KEEP_DAILY="${RETENTION_DAYS:-7}"
 KEEP_WEEKLY="${RETENTION_WEEKS:-4}"
 KEEP_MONTHLY="${RETENTION_MONTHS:-12}"
 PRUNE_WEEKDAY="${PRUNE_WEEKDAY:-7}"           # 7 = Sunday (date +%u)
-DUMP_DIR="${TEMP_DIR}/db_dumps"
+# Dumps must live on a path no exclude.list pattern matches ("tmp", "vps-backups" and
+# "*cache*" match ANY path component, /var/tmp included): an excluded dir is still
+# recorded, but empty. Default: inside SOURCE_DIR, removed after every run.
+DUMP_DIR="${DUMP_DIR:-${HOME}/.local/state/vps-tools/db-dumps}"
 LOCK_FILE="${TEMP_DIR}/restic_backup.lock"
 
 if [[ -z "${RESTIC_PASSWORD}" || "${RESTIC_PASSWORD}" == *"ChangeThis"* ]]; then
@@ -98,11 +101,12 @@ if ! "${SCRIPT_DIR}/db_dumps.sh" "${DUMP_DIR}"; then
 fi
 
 # 2. Backup. Exit 3 = some files unreadable (e.g. root-owned keys): warning.
-#    TEMP_DIR is NOT excluded: the dumps live in it (it is outside SOURCE_DIR anyway).
 log "restic backup"
 trap - ERR
 set +e
-"${R[@]}" backup "${SOURCE_DIR}" "${DUMP_DIR}" \
+BACKUP_PATHS=("${SOURCE_DIR}")
+[[ "${DUMP_DIR}/" == "${SOURCE_DIR%/}/"* ]] || BACKUP_PATHS+=("${DUMP_DIR}")
+"${R[@]}" backup "${BACKUP_PATHS[@]}" \
   --exclude-file="${EXCLUDE_FILE}" \
   --exclude-caches \
   --pack-size "${RESTIC_PACK_SIZE}" \
