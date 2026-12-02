@@ -21,7 +21,7 @@
 # Config (env or setup/.env):
 #   DOCKER_UFW_HARDEN=yes|no          (default yes)
 #   DOCKER_PUBLIC_TCP_PORTS="80 443 21115:21119"
-#   DOCKER_PUBLIC_UDP_PORTS="21116"
+#   DOCKER_PUBLIC_UDP_PORTS="21116 3478"   (RustDesk discovery, Headscale DERP STUN)
 #   These are PUBLISHED host ports (the left side of "HOST:CONTAINER"), matching
 #   UFW's semantics. "a:b" ranges are supported.
 # ==============================================================================
@@ -36,7 +36,7 @@ DEFAULTS="/etc/default/docker-ufw"
 DOCKER_UFW_HARDEN="${DOCKER_UFW_HARDEN:-yes}"
 # `-` (not `:-`): an explicitly empty value means "publish nothing", e.g. a database host.
 DOCKER_PUBLIC_TCP_PORTS="${DOCKER_PUBLIC_TCP_PORTS-80 443 21115:21119}"
-DOCKER_PUBLIC_UDP_PORTS="${DOCKER_PUBLIC_UDP_PORTS-21116}"
+DOCKER_PUBLIC_UDP_PORTS="${DOCKER_PUBLIC_UDP_PORTS-21116 3478}"
 
 if [[ $EUID -ne 0 ]]; then
   echo "Error: This script must be run as root or with sudo." >&2
@@ -100,7 +100,7 @@ cat > "${APPLIER}" <<'APPLIER_EOF'
 set -euo pipefail
 CHAIN="DOCKER-USER"
 TCP_PORTS="${DOCKER_PUBLIC_TCP_PORTS-80 443 21115:21119}"
-UDP_PORTS="${DOCKER_PUBLIC_UDP_PORTS-21116}"
+UDP_PORTS="${DOCKER_PUBLIC_UDP_PORTS-21116 3478}"
 
 # Wait for Docker to create the chain (it is created at daemon start).
 for _ in $(seq 1 30); do

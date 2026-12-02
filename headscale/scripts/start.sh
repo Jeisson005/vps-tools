@@ -32,8 +32,8 @@ export HEADSCALE_IP_PREFIX_V6="${HEADSCALE_IP_PREFIX_V6:-fd7a:115c:a1e0::/48}"
 envsubst < config/config.yaml.template > config/config.yaml
 chmod 644 config/config.yaml
 
-# Docker publishes 3478/udp regardless of ufw; the rule documents it and keeps it
-# open if the port is ever served by the host instead.
+# 3478/udp must pass two filters: ufw (host) and the DOCKER-USER allowlist from
+# setup/scripts/13_docker_ufw.sh (published container ports; 3478 is in its defaults).
 if command -v ufw >/dev/null && sudo -n ufw status 2>/dev/null | grep -q "Status: active"; then
   sudo -n ufw status | grep -q "^3478/udp" || sudo -n ufw allow 3478/udp comment 'Headscale DERP STUN'
 fi

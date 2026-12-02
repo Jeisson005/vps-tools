@@ -25,7 +25,7 @@ cd headscale
 ./scripts/start.sh
 ```
 
-Puertos públicos: `443/tcp` (control + relevo DERP vía nginx) y `3478/udp` (STUN del DERP propio; `start.sh` abre la regla en ufw).
+Puertos públicos: `443/tcp` (control + relevo DERP vía nginx) y `3478/udp` (STUN del DERP propio): debe estar en ufw (`start.sh`) y en la lista DOCKER-USER (`setup/scripts/13_docker_ufw.sh`, incluido por defecto).
 
 ### VPS como salida a internet (exit node)
 
