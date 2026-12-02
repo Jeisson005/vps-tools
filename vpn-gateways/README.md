@@ -43,6 +43,24 @@ En tus dispositivos no hay que hacer nada más que tener **"Use Tailscale subnet
 
 ---
 
+## 🌎 VPN comercial como salida a internet (Windscribe, etc.)
+
+Para **navegar con la IP de otra ubicación** (no para entrar a una red interna):
+
+```bash
+./scripts/new.sh ws-bogota wireguard
+cp Windscribe-Bogota-....conf instances/ws-bogota/config/wg0.conf && chmod 600 instances/ws-bogota/config/wg0.conf
+# en instances/ws-bogota/.env:  GW_ROUTES=   GW_EXIT_NODE=yes   VPN_HEALTH_HOST=1.1.1.1
+./scripts/up.sh ws-bogota
+```
+
+* Windscribe: **Generador de configuraciones → WireGuard**, una ubicación por archivo, **un par de claves nuevo por ubicación**, puerto 443.
+* El gateway aparece como **exit node** `vpn-ws-bogota` (aprobado solo: `tag:exit-node`). En la app de Tailscale: *Exit node → vpn-ws-bogota*; en Linux: `tailscale set --exit-node=vpn-ws-bogota` (vacío para quitarlo).
+* Todo el tráfico del gateway, IPv4 e IPv6, y su DNS van por la VPN.
+* **Latencia:** el tráfico va dispositivo → VPS → ubicación de la VPN. Si el VPS está lejos de ti y de la ubicación, se suman los dos trayectos.
+
+---
+
 ## 🛠️ Operación
 
 | Tarea | Comando |
