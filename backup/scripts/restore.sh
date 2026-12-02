@@ -1,159 +1,71 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# VPS Backup Restoration & Inspection Helper
-# Lists, downloads, decrypts, and extracts backups from Google Drive.
+# restore.sh - Browse and restore the restic backups made by restic_backup.sh
+#
+#   restore.sh list                                   # snapshots (id, date, tag, size)
+#   restore.sh ls <snapshot> [path]                   # files in a snapshot
+#   restore.sh restore <snapshot> <path> [target]     # restore a file/folder
+#   restore.sh dumps [snapshot] [target]              # restore the DB dumps
+#   restore.sh mount [dir]                            # browse every snapshot (FUSE)
+#   restore.sh check                                  # quick integrity check
+#   restore.sh restic <args...>                       # any restic command, env loaded
+#
+# <snapshot> is an id from "list" (e.g. 56efd76a) or "latest".
+# [target] defaults to /var/tmp/restore-<stamp>; nothing is overwritten in place.
 # ==============================================================================
-
 set -euo pipefail
+export PATH="/usr/local/bin:${PATH}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ENV_FILE="${BASE_DIR}/.env"
+[[ -f "${ENV_FILE}" ]] || { echo "[-] ${ENV_FILE} not found" >&2; exit 1; }
+# shellcheck disable=SC1090
+source <(grep -vE '^[[:space:]]*(export[[:space:]]+)?(UID|EUID|PPID)=' "${ENV_FILE}")
 
-if [[ -f "${ENV_FILE}" ]]; then
-  # shellcheck disable=SC1090
-  source "${ENV_FILE}"
-fi
+RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive}"
+export RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-rclone:${RCLONE_REMOTE%%:*}:vps-tools-restic}"
+export RESTIC_PASSWORD="${RESTIC_PASSWORD:-${BACKUP_ENCRYPTION_KEY:-}}"
+[[ -n "${RESTIC_PASSWORD}" ]] || { echo "[-] Set RESTIC_PASSWORD or BACKUP_ENCRYPTION_KEY in ${ENV_FILE}" >&2; exit 1; }
+RESTIC_RCLONE_ARGS="${RESTIC_RCLONE_ARGS:-serve restic --stdio --drive-use-trash=false --tpslimit 8 --tpslimit-burst 8}"
+DUMP_DIR="${DUMP_DIR:-${HOME}/.local/state/vps-tools/db-dumps}"
+R=(restic -o "rclone.args=${RESTIC_RCLONE_ARGS}")
 
-RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive:vps-tools-backups}"
-BACKUP_ENCRYPTION_KEY="${BACKUP_ENCRYPTION_KEY:-}"
-TEMP_RESTORE_DIR="${TEMP_DIR:-/tmp/vps-backups}/restore_staging"
+usage() { sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+default_target() { echo "/var/tmp/restore-$(date +%Y%m%d-%H%M%S)"; }
 
-ensure_key() {
-  if [[ -z "${BACKUP_ENCRYPTION_KEY}" ]]; then
-    read -r -s -p "Introduce tu clave maestra para descifrar el backup: " BACKUP_ENCRYPTION_KEY
-    echo ""
-  fi
-  if [[ -z "${BACKUP_ENCRYPTION_KEY}" ]]; then
-    echo "[-] ERROR: Se requiere la clave de cifrado para continuar." >&2
-    exit 1
-  fi
-}
-
-usage() {
-  echo "Usage: $0 {list|test <file>|download <file>|restore <file> <target_dir>}"
-  echo ""
-  echo "Commands:"
-  echo "  list                      List all daily and monthly backups available in Google Drive"
-  echo "  test <file_name>          Download and test archive integrity (decrypt + tar verify)"
-  echo "  download <file_name>      Download a backup file from Google Drive to local staging"
-  echo "  restore <file> <target>   Download, decrypt and extract files to <target_dir>"
-  echo ""
-  echo "Examples:"
-  echo "  $0 list"
-  echo "  $0 test backup_daily_20260830_030000.tar.gz.gpg"
-  echo "  $0 restore backup_daily_20260830_030000.tar.gz.gpg /tmp/recovered_data"
-  exit 1
-}
-
-CMD="${1:-}"
-
-case "${CMD}" in
+cmd="${1:-}"; shift || true
+case "${cmd}" in
   list)
-    echo "================================================================="
-    echo "☁️  Backups in Google Drive: ${RCLONE_REMOTE}"
-    echo "================================================================="
-    echo ""
-    echo "📅 Daily Backups (Latest 7):"
-    rclone lsl "${RCLONE_REMOTE}/daily/" --tpslimit 2 2>/dev/null || echo "  (none found)"
-    echo ""
-    echo "📆 Monthly Backups (Latest 12):"
-    rclone lsl "${RCLONE_REMOTE}/monthly/" --tpslimit 2 2>/dev/null || echo "  (none found)"
-    echo ""
-    echo "📌 Manual Backups (Permanent):"
-    rclone lsl "${RCLONE_REMOTE}/manual/" --tpslimit 2 2>/dev/null || echo "  (none found)"
-    echo ""
-    ;;
-
-  download)
-    FILE="${2:-}"
-    [[ -z "${FILE}" ]] && usage
-
-    mkdir -p "${TEMP_RESTORE_DIR}"
-    echo "[+] Searching for ${FILE} in ${RCLONE_REMOTE}..."
-
-    # Check if file is in daily, monthly or manual
-    if rclone lsf "${RCLONE_REMOTE}/daily/${FILE}" --tpslimit 2 &>/dev/null; then
-      SOURCE_PATH="${RCLONE_REMOTE}/daily/${FILE}"
-    elif rclone lsf "${RCLONE_REMOTE}/monthly/${FILE}" --tpslimit 2 &>/dev/null; then
-      SOURCE_PATH="${RCLONE_REMOTE}/monthly/${FILE}"
-    elif rclone lsf "${RCLONE_REMOTE}/manual/${FILE}" --tpslimit 2 &>/dev/null; then
-      SOURCE_PATH="${RCLONE_REMOTE}/manual/${FILE}"
-    else
-      echo "[-] File ${FILE} not found in daily/, monthly/, or manual/ on remote." >&2
-      exit 1
-    fi
-
-    echo "[+] Downloading ${SOURCE_PATH} -> ${TEMP_RESTORE_DIR}/${FILE}..."
-    rclone copy "${SOURCE_PATH}" "${TEMP_RESTORE_DIR}/" --tpslimit 2 --drive-chunk-size 64M --progress
-    echo "[+] Downloaded to: ${TEMP_RESTORE_DIR}/${FILE}"
-    ;;
-
-  test)
-    FILE="${2:-}"
-    [[ -z "${FILE}" ]] && usage
-
-    mkdir -p "${TEMP_RESTORE_DIR}"
-    LOCAL_GPG="${TEMP_RESTORE_DIR}/${FILE}"
-
-    if [[ ! -f "${LOCAL_GPG}" ]]; then
-      "${SCRIPT_DIR}/restore.sh" download "${FILE}"
-    fi
-
-    LOCAL_TAR="${LOCAL_GPG%.gpg}"
-    ensure_key
-    echo "[+] Decrypting test copy with GPG..."
-    gpg --batch --yes --decrypt \
-        --passphrase "${BACKUP_ENCRYPTION_KEY}" \
-        --output "${LOCAL_TAR}" \
-        "${LOCAL_GPG}"
-
-    echo "[+] Verifying tarball integrity and listing contents..."
-    tar -ztvf "${LOCAL_TAR}" 2>/dev/null | head -n 30 || true
-    echo "[...] (Truncated output)"
-    echo "[+] Checking full tar archive for errors..."
-    tar -ztf "${LOCAL_TAR}" > /dev/null
-
-    rm -f "${LOCAL_TAR}"
-    echo ""
-    echo "================================================================="
-    echo "✅ Backup integrity verified: OK (Archive is valid and decryptable)"
-    echo "================================================================="
-    ;;
-
+    "${R[@]}" snapshots ;;
+  ls)
+    [[ $# -ge 1 ]] || usage
+    "${R[@]}" ls --long --recursive "$1" ${2:+"$2"} ;;
   restore)
-    FILE="${2:-}"
-    TARGET="${3:-}"
-    if [[ -z "${FILE}" || -z "${TARGET}" ]]; then
-      usage
-    fi
-
-    mkdir -p "${TARGET}" "${TEMP_RESTORE_DIR}"
-    LOCAL_GPG="${TEMP_RESTORE_DIR}/${FILE}"
-
-    if [[ ! -f "${LOCAL_GPG}" ]]; then
-      "${SCRIPT_DIR}/restore.sh" download "${FILE}"
-    fi
-
-    LOCAL_TAR="${LOCAL_GPG%.gpg}"
-    ensure_key
-    echo "[+] Decrypting archive..."
-    gpg --batch --yes --decrypt \
-        --passphrase "${BACKUP_ENCRYPTION_KEY}" \
-        --output "${LOCAL_TAR}" \
-        "${LOCAL_GPG}"
-
-    echo "[+] Extracting files to: ${TARGET}..."
-    tar -zxpf "${LOCAL_TAR}" -C "${TARGET}"
-
-    rm -f "${LOCAL_TAR}"
-    echo ""
-    echo "================================================================="
-    echo "🎉 Restoration completed successfully into ${TARGET}"
-    echo "================================================================="
+    [[ $# -ge 2 ]] || usage
+    target="${3:-$(default_target)}"
+    "${R[@]}" restore "$1" --target "${target}" --include "$2"
+    echo "[+] restored into ${target}$2" ;;
+  dumps)
+    snap="${1:-latest}"; target="${2:-$(default_target)}"
+    "${R[@]}" restore "${snap}" --target "${target}" --include "${DUMP_DIR}"
+    echo "[+] dumps in ${target}${DUMP_DIR}:"
+    ls -lh "${target}${DUMP_DIR}"
+    cat <<EOF
+Load one back (check the container name first):
+  MySQL/MariaDB: zcat mysql_<c>.sql.gz | docker exec -i <c> sh -c 'MYSQL_PWD="\$MYSQL_ROOT_PASSWORD" mysql -uroot'
+  PostgreSQL:    zcat pg_<c>.sql.gz | docker exec -i <c> psql -U postgres
+  MongoDB:       docker exec -i <c> mongorestore --archive --gzip --drop < mongo_<c>.archive.gz
+  Redis:         stop the container, copy redis_<c>.rdb to its /data/dump.rdb, start it
+EOF
     ;;
-
-  *)
-    usage
-    ;;
+  mount)
+    dir="${1:-/var/tmp/restic-mount}"; mkdir -p "${dir}"
+    echo "[*] snapshots under ${dir}/snapshots/<date>/ ; Ctrl+C to unmount"
+    "${R[@]}" mount "${dir}" ;;
+  check)
+    "${R[@]}" check ;;
+  restic)
+    "${R[@]}" "$@" ;;
+  *) usage ;;
 esac

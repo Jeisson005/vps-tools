@@ -45,10 +45,7 @@ echo ""
 echo "[+] Verifying Google Drive connection..."
 if rclone lsd gdrive: &>/dev/null; then
   echo "✅ Connection to Google Drive successful!"
-  rclone mkdir gdrive:vps-tools-backups/daily 2>/dev/null || true
-  rclone mkdir gdrive:vps-tools-backups/monthly 2>/dev/null || true
-  rclone mkdir gdrive:vps-tools-backups/manual 2>/dev/null || true
-  echo "📁 Folders 'daily', 'monthly', and 'manual' ready on Google Drive."
+  echo "📁 restic creates its repository (gdrive:vps-tools-restic) on the first run."
 else
   echo "⚠️ Remote 'gdrive' not detected yet. You can run 'rclone config' anytime."
 fi
@@ -59,7 +56,7 @@ ENV_FILE="${BASE_DIR}/.env"
 
 echo ""
 echo "================================================================="
-echo "🔐 Backup Encryption Master Key Setup (GPG AES-256)"
+echo "🔐 Backup Encryption Master Key (restic repository password)"
 echo "================================================================="
 echo "⚠️  IMPORTANT: Backups are encrypted so no one can read your"
 echo "   files or passwords on Google Drive. Save this master key"
@@ -78,7 +75,9 @@ if [[ -n "${CURRENT_KEY}" && "${CURRENT_KEY}" != *"ChangeThis"* ]]; then
   echo "Your current configured key is:"
   echo "👉 ${CURRENT_KEY}"
   echo ""
-  read -r -p "Do you want to change it to your own key? [y/N]: " CHANGE_KEY
+  echo "⚠️  It is the password of the existing restic repository: changing it here"
+  echo "   makes that repository unreadable (use 'restic key add/remove' instead)."
+  read -r -p "Change it anyway (only for a brand-new repository)? [y/N]: " CHANGE_KEY
   if [[ "${CHANGE_KEY}" =~ ^[yYsS]$ ]]; then
     read -r -s -p "Enter your new master key: " NEW_KEY
     echo ""

@@ -9,7 +9,7 @@
 #   4. Sundays: prune unreferenced data + integrity check (restic check)
 #
 # Only changed chunks are uploaded each night, and any file from any snapshot
-# can be restored on its own (see backup/README.md "Restore with restic").
+# can be restored on its own (backup/scripts/restore.sh).
 #
 # Password: RESTIC_PASSWORD, or BACKUP_ENCRYPTION_KEY if unset (the master key
 # you already keep in your password manager). Without it the repo is unreadable.
@@ -30,7 +30,7 @@ MODE="${1:-daily}"
 # shellcheck disable=SC1090
 source <(grep -vE '^[[:space:]]*(export[[:space:]]+)?(UID|EUID|PPID)=' "${ENV_FILE}")
 
-RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive:vps-tools-backups}"
+RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive}"
 export RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-rclone:${RCLONE_REMOTE%%:*}:vps-tools-restic}"
 export RESTIC_PASSWORD="${RESTIC_PASSWORD:-${BACKUP_ENCRYPTION_KEY:-}}"
 # Drive: no trash for deleted packs, stay under the API rate limit.

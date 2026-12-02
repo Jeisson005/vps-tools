@@ -2,13 +2,11 @@
 
 Encrypted, deduplicated, incremental backups of the VPS with **restic**, stored in **Google Drive** through **Rclone**, with consistent dumps of every running Docker database and a daily/weekly/monthly retention policy.
 
-> The previous full-archive GPG backup (`scripts/backup.sh`) is kept as **legacy** (see the end of this file). The daily job is `scripts/restic_backup.sh`.
-
 ---
 
 ## 🎯 Key Features
 
-1. **Home & config backup:** `$HOME` (projects, configs, `.env` files, SSH keys). Heavy caches, `node_modules/`, virtualenvs, `.git/` and rotated logs are skipped (`config/exclude.list`, shared with the legacy script).
+1. **Home & config backup:** `$HOME` (projects, configs, `.env` files, SSH keys). Heavy caches, `node_modules/`, virtualenvs, `.git/` and rotated logs are skipped (`config/exclude.list`).
 2. **Database dumps detected by image, not by name** (`scripts/db_dumps.sh`):
    * MySQL / MariaDB / Percona → `mariadb-dump`/`mysqldump --all-databases --single-transaction`
    * PostgreSQL / PostGIS / pgvector → `pg_dumpall`
@@ -35,29 +33,21 @@ Repository location: `rclone:gdrive:vps-tools-restic` (override with `RESTIC_REP
 
 ---
 
-## 💻 Usage
+## 💻 Restore (`scripts/restore.sh`)
 
-Load the environment once per shell to use restic directly:
-
-```bash
-cd ~/vps-tools/backup
-set -a; source <(grep -vE '^(UID|EUID|PPID)=' .env); set +a
-export RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-rclone:gdrive:vps-tools-restic}"
-export RESTIC_PASSWORD="${RESTIC_PASSWORD:-$BACKUP_ENCRYPTION_KEY}"
-alias r='restic -o rclone.args="serve restic --stdio --drive-use-trash=false --tpslimit 8"'
-```
+Loads `.env` by itself; restores go to `/var/tmp/restore-<stamp>` (never in place).
 
 | Task | Command |
 |---|---|
-| List snapshots | `r snapshots` |
-| Browse a snapshot | `r ls latest /home/jeisson/projects` |
-| Restore one file/folder | `r restore latest --target /tmp/restore --include /home/jeisson/vps-tools/nginx/.env` |
-| Restore a DB dump | `r restore latest --target /tmp/restore --include /var/tmp/vps-backups/db_dumps` |
-| Mount all snapshots (FUSE) | `mkdir /tmp/rmnt && r mount /tmp/rmnt` |
-| Full integrity check | `r check --read-data` (downloads everything; slow) |
+| List snapshots | `./scripts/restore.sh list` |
+| Browse a snapshot | `./scripts/restore.sh ls latest /home/jeisson/projects` |
+| Restore one file/folder | `./scripts/restore.sh restore 56efd76a /home/jeisson/vps-tools/nginx/.env` |
+| Restore the DB dumps | `./scripts/restore.sh dumps [snapshot]` (prints how to load each one) |
+| Browse every snapshot by date (FUSE) | `./scripts/restore.sh mount` |
+| Integrity check | `./scripts/restore.sh check` |
+| Any restic command | `./scripts/restore.sh restic stats --mode raw-data` |
 
-Restoring a MySQL/MariaDB dump: `zcat mysql_<container>.sql.gz | docker exec -i <container> sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot'`.
-PostgreSQL: `zcat pg_<container>.sql.gz | docker exec -i <container> psql -U postgres`.
+`<snapshot>` is an id from `list` or `latest`. DB dumps live in the snapshots under `~/.local/state/vps-tools/db-dumps/`.
 
 ---
 
@@ -69,12 +59,11 @@ PostgreSQL: `zcat pg_<container>.sql.gz | docker exec -i <container> psql -U pos
 
 ---
 
-## 🗄️ Legacy: full GPG archives (`scripts/backup.sh`)
+## 🗄️ Old GPG archives (before 2026-12)
 
-The original script builds a full `tar.gz` of `$HOME` every night, encrypts it with GPG AES-256 and uploads it to `vps-tools-backups/{daily,monthly,manual}/`. It is no longer scheduled. Existing archives can still be listed, tested and restored:
+Before restic, full `tar.gz.gpg` archives were uploaded to `gdrive:vps-tools-backups/{daily,monthly}/` (script removed; see git history). To open one while they still exist:
 
 ```bash
-./scripts/restore.sh list
-./scripts/restore.sh test backup_daily_20260830_030000.tar.gz.gpg
-./scripts/restore.sh restore backup_daily_20260830_030000.tar.gz.gpg /tmp/restore_dest
+rclone copy gdrive:vps-tools-backups/daily/<file>.tar.gz.gpg /var/tmp/
+gpg --decrypt /var/tmp/<file>.tar.gz.gpg | tar -xz -C /var/tmp/old-restore   # passphrase: BACKUP_ENCRYPTION_KEY
 ```
