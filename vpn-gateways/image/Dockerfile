@@ -14,6 +14,13 @@ RUN apk add --no-cache \
       openvpn openconnect vpnc \
       wireguard-tools wireguard-tools-wg-quick
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/
+# wg-quick always writes net.ipv4.conf.all.src_valid_mark for full-tunnel configs;
+# /proc/sys is read-only in a container (compose already sets it to 1): only
+# write it when it differs, or fail loudly if the anchor changed.
+RUN f="$(command -v wg-quick)" \
+ && grep -q 'cmd sysctl -q net.ipv4.conf.all.src_valid_mark=1' "$f" \
+ && sed -i 's#\[\[ $proto == -4 \]\] && cmd sysctl -q net.ipv4.conf.all.src_valid_mark=1#[[ $proto == -4 ]] \&\& [[ $(sysctl -n net.ipv4.conf.all.src_valid_mark) != 1 ]] \&\& cmd sysctl -q net.ipv4.conf.all.src_valid_mark=1#' "$f" \
+ && grep -q 'sysctl -n net.ipv4.conf.all.src_valid_mark' "$f"
 COPY entrypoint.sh vpn-health.sh vpnc-split.sh /usr/local/bin/
 RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/vpn-health.sh /usr/local/bin/vpnc-split.sh
 
