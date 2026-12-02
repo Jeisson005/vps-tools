@@ -25,6 +25,15 @@ cd headscale
 ./scripts/start.sh
 ```
 
+Puertos públicos: `443/tcp` (control + relevo DERP vía nginx) y `3478/udp` (STUN del DERP propio; `start.sh` abre la regla en ufw).
+
+### VPS como salida a internet (exit node)
+
+```bash
+sudo ./scripts/exit_node.sh   # reenvío IPv6 permanente + anuncia el exit node
+docker exec headscale headscale nodes approve-routes -i <id> -r 0.0.0.0/0,::/0
+```
+
 ---
 
 ## 📲 Conectar Dispositivos (Clientes)
