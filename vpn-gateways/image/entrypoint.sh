@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # vpn-gateways entrypoint: 1) connect the VPN, 2) join Headscale with Tailscale
-# and advertise GW_ROUTES, 3) watch both; if either stops, exit so Docker
-# restarts the whole gateway.
+# and advertise GW_ROUTES and/or an exit node, 3) watch both; if either stops,
+# exit so Docker restarts the whole gateway.
 #
 # Env (from instances/<name>/.env):
 #   GW_NAME, GW_ROUTES, HEADSCALE_SERVER_URL, TS_AUTHKEY (first start only)
+#   GW_EXIT_NODE        yes = internet exit through the VPN (commercial VPNs:
+#                       Windscribe...). Implies VPN_FULL_TUNNEL=yes.
 #   VPN_TYPE            openvpn | openconnect | wireguard
 #   VPN_ROUTES          CIDRs to route through the VPN (comma/space separated).
 #                       Empty = use the routes the VPN server pushes.
@@ -34,7 +36,9 @@ cidr_to_mask() {  # 10.1.0.0/16 -> "10.1.0.0 255.255.0.0"
 }
 
 [[ -c /dev/net/tun ]] || die "/dev/net/tun missing (devices: /dev/net/tun in compose)"
-[[ -n "${GW_ROUTES:-}" ]] || die "GW_ROUTES is empty"
+[[ "${GW_EXIT_NODE:-no}" == "yes" ]] && VPN_FULL_TUNNEL=yes
+[[ -n "${GW_ROUTES:-}" || "${GW_EXIT_NODE:-no}" == "yes" ]] || die "set GW_ROUTES and/or GW_EXIT_NODE=yes"
+HAS_V6=no; [[ "$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6 2>/dev/null)" == "0" ]] && HAS_V6=yes
 IFACE=tun0; [[ "${VPN_TYPE:-}" == "wireguard" ]] && IFACE=wg0
 PIDS=()
 cleanup() {
@@ -85,12 +89,20 @@ case "${VPN_TYPE:-}" in
     install -d -m 700 /run/wireguard
     grep -viE '^\s*DNS\s*=' "${src}" > /run/wireguard/wg0.conf
     chmod 600 /run/wireguard/wg0.conf
+    if [[ "${HAS_V6}" != "yes" ]]; then  # drop IPv6 addresses / routes the container cannot use
+      sed -i -E '/^\s*(Address|AllowedIPs)\s*=/I{s/,?\s*[0-9a-fA-F:]*:[0-9a-fA-F:]*\/[0-9]+//g; s/=\s*,\s*/= /}' /run/wireguard/wg0.conf
+    fi
     if [[ "${VPN_FULL_TUNNEL:-no}" != "yes" ]] && grep -qiE '^\s*AllowedIPs\s*=.*(0\.0\.0\.0/0|::/0)' /run/wireguard/wg0.conf; then
       [[ -n "${VPN_ROUTES:-}" ]] || die "AllowedIPs has 0.0.0.0/0: set VPN_ROUTES (or VPN_FULL_TUNNEL=yes)"
       sed -i -E "s|^\s*AllowedIPs\s*=.*|AllowedIPs = $(routes_list | paste -sd, -)|I" /run/wireguard/wg0.conf
     fi
     log "WireGuard -> $(grep -m1 -iE '^\s*Endpoint' /run/wireguard/wg0.conf | cut -d= -f2 | tr -d ' ')"
     wg-quick up /run/wireguard/wg0.conf
+    # Full tunnel: resolve through the VPN's own DNS (no lookups leak via the VPS)
+    vpn_dns="$(grep -m1 -iE '^\s*DNS\s*=' "${src}" | cut -d= -f2 | tr -d ' ' || true)"
+    if [[ "${VPN_FULL_TUNNEL:-no}" == "yes" && -n "${vpn_dns}" ]]; then
+      tr ',' '\n' <<<"${vpn_dns}" | sed 's/^/nameserver /' > /etc/resolv.conf
+    fi
     ( while ip link show wg0 >/dev/null 2>&1; do sleep 10; done ) & PIDS+=($!)
     ;;
 
@@ -115,7 +127,8 @@ for _ in $(seq 1 30); do [[ -S /run/tailscale/tailscaled.sock ]] && break; sleep
 ts=(tailscale --socket=/run/tailscale/tailscaled.sock)
 
 up=(up --login-server="${HEADSCALE_SERVER_URL:-https://headscale.jeisson.top}"
-    --hostname="vpn-${GW_NAME:-gateway}" --advertise-routes="${GW_ROUTES}"
+    --hostname="vpn-${GW_NAME:-gateway}" --advertise-routes="${GW_ROUTES:-}"
+    --advertise-exit-node="$([[ "${GW_EXIT_NODE:-no}" == "yes" ]] && echo true || echo false)"
     --accept-dns=false --accept-routes=false --snat-subnet-routes=true --timeout=60s)
 state="$("${ts[@]}" status --json 2>/dev/null | jq -r .BackendState || true)"
 if [[ "${state}" == "NeedsLogin" || "${state}" == "NoState" || -z "${state}" ]]; then
@@ -123,7 +136,7 @@ if [[ "${state}" == "NeedsLogin" || "${state}" == "NoState" || -z "${state}" ]];
   up+=(--authkey="${TS_AUTHKEY}")
 fi
 "${ts[@]}" "${up[@]}"
-log "Tailscale up: $("${ts[@]}" ip -4) as vpn-${GW_NAME:-gateway}, advertising ${GW_ROUTES}"
+log "Tailscale up: $("${ts[@]}" ip -4) as vpn-${GW_NAME:-gateway}, routes='${GW_ROUTES:-}' exit-node=${GW_EXIT_NODE:-no}"
 
 # ------------------------------------------------------------- 3. Watch -------
 set +e

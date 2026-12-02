@@ -22,6 +22,10 @@ services:
     sysctls:
       - net.ipv4.ip_forward=1
       - net.ipv4.conf.all.src_valid_mark=1
+      # IPv6 inside the gateway (VPNs that hand out v6, exit nodes for ::/0);
+      # the container has no v6 on eth0, so nothing leaks outside the VPN.
+      - net.ipv6.conf.all.disable_ipv6=0
+      - net.ipv6.conf.all.forwarding=1
     security_opt: [no-new-privileges:true]
     volumes:
       - ${INSTANCE_DIR}/config:/vpn:ro

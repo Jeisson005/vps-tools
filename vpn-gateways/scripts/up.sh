@@ -20,11 +20,12 @@ esac
 
 export TS_AUTHKEY=""
 if [[ ! -s "${INSTANCE_DIR}/ts-state/tailscaled.state" ]]; then
-  echo "[*] first start: generating a single-use Headscale key (tag:bridge, 1h)"
+  TAGS="tag:bridge"; [[ "$(env_get GW_EXIT_NODE)" == "yes" ]] && TAGS+=",tag:exit-node"
+  echo "[*] first start: generating a single-use Headscale key (${TAGS}, 1h)"
   uid="$(docker exec headscale headscale users list -o json \
     | python3 -c 'import sys,json; print(next(str(u["id"]) for u in json.load(sys.stdin) if u["name"]=="jeisson"))')"
   TS_AUTHKEY="$(docker exec headscale headscale preauthkeys create --user "${uid}" \
-    --expiration 1h --tags tag:bridge -o json | python3 -c 'import sys,json; print(json.load(sys.stdin)["key"])')"
+    --expiration 1h --tags "${TAGS}" -o json | python3 -c 'import sys,json; print(json.load(sys.stdin)["key"])')"
 fi
 
 echo "[*] building image and starting vpngw-${NAME}"
