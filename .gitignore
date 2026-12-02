@@ -28,6 +28,9 @@
 /headscale/web/config.js
 **/headscale/web/config.js
 
+# VPN gateways: one dir per third-party VPN (credentials, .ovpn, Tailscale state)
+**/vpn-gateways/instances/
+
 # Filebrowser runtime data (user files, db, settings)
 **/filebrowser/data/
 

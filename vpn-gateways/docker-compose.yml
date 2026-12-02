@@ -1,0 +1,40 @@
+# One VPN gateway = this file + instances/<name>/ (.env, config/, ts-state/).
+# Run it through scripts/up.sh <name> (sets the project name and INSTANCE_DIR).
+#
+# A single container connects the remote VPN (tun0 / wg0) and joins Headscale
+# as node vpn-<name>, advertising GW_ROUTES. Traffic from your devices is
+# SNATed to the gateway's VPN address, so the remote network only sees it.
+services:
+  gateway:
+    build:
+      context: ./image
+      args:
+        TAILSCALE_VERSION: v1.104.7
+    image: vpn-gateways:local
+    container_name: vpngw-${GW_NAME:?}
+    hostname: vpngw-${GW_NAME}
+    restart: unless-stopped
+    env_file: ${INSTANCE_DIR:?}/.env
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}   # first start only, injected by scripts/up.sh
+    cap_add: [NET_ADMIN, NET_RAW]
+    devices: [/dev/net/tun:/dev/net/tun]
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.src_valid_mark=1
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ${INSTANCE_DIR}/config:/vpn:ro
+      - ${INSTANCE_DIR}/ts-state:/var/lib/tailscale
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/vpn-health.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 256M }
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
