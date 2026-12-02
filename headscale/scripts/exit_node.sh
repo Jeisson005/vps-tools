@@ -3,9 +3,10 @@
 # Make this VPS a working Tailscale exit node (IPv4 + IPv6).
 #
 # An exit node forwards the clients' internet traffic, so the kernel must route
-# packets. IPv6 forwarding is off by default; without it Tailscale warns
-# "IP forwarding is disabled" and IPv6 sites fail or stall through the exit node.
-# IPv4 forwarding is currently switched on by Docker when it starts.
+# packets (IPv4 and IPv6). Both are persisted here: IPv6 is off by default (Tailscale
+# warns "IP forwarding is disabled" and IPv6 sites fail through the exit node), and
+# IPv4 would otherwise depend on Docker switching it on at start (if Docker fails,
+# clients using the exit node lose internet).
 #
 # eth0 must not rely on router advertisements (accept_ra), because enabling
 # forwarding stops the kernel from accepting them; checked below.
@@ -25,6 +26,7 @@ fi
 
 cat > "${CONF}" <<CONF
 # vps-tools headscale/scripts/exit_node.sh: route traffic of Tailscale exit-node clients
+net.ipv4.ip_forward = 1
 net.ipv6.conf.all.forwarding = 1
 ${EXTRA:-}
 CONF
