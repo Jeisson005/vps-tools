@@ -98,12 +98,12 @@ if ! "${SCRIPT_DIR}/db_dumps.sh" "${DUMP_DIR}"; then
 fi
 
 # 2. Backup. Exit 3 = some files unreadable (e.g. root-owned keys): warning.
+#    TEMP_DIR is NOT excluded: the dumps live in it (it is outside SOURCE_DIR anyway).
 log "restic backup"
 trap - ERR
 set +e
 "${R[@]}" backup "${SOURCE_DIR}" "${DUMP_DIR}" \
   --exclude-file="${EXCLUDE_FILE}" \
-  --exclude="${TEMP_DIR}" \
   --exclude-caches \
   --pack-size "${RESTIC_PACK_SIZE}" \
   --tag "${MODE}" --host "$(hostname)" \
