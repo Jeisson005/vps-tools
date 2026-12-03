@@ -25,7 +25,7 @@ set +a
 echo "Filebrowser running:"
 echo "• Local:    http://127.0.0.1:${FILEBROWSER_PORT:-8095}/"
 echo "• Public:   https://${FILEBROWSER_DOMAIN:-files.your-domain.com}"
-echo "• Alt:      https://${FILEBROWSER_ALT_DOMAIN:-filebrowser.your-domain.com}"
+[[ -n "${FILEBROWSER_ALT_DOMAIN:-}" ]] && echo "• Alt:      https://${FILEBROWSER_ALT_DOMAIN}"
 echo ""
 echo "First start prints a one-time admin password in the logs:"
 echo "  docker compose logs filebrowser 2>&1 | grep -i password"
