@@ -4,7 +4,7 @@
 # Reinicia servicios web con fugas de memoria conocidas y hace limpieza ligera.
 #
 # SEGURO de reiniciar (stateless, sin automatizaciones):
-#   - opencode-web (systemd): leak conocido, VSZ crece sin control
+#   - opencode-service (systemd): leak conocido, VSZ crece sin control
 #
 # NUNCA toca (pueden tener automatizaciones o mensajes en vuelo):
 #   - steel-browser* , sentinel , nginx , headscale
@@ -87,27 +87,27 @@ log "================================================================="
 log "🌙 Nightly refresh iniciado"
 log "RAM antes: $(free -m | awk '/^Mem:/ {printf "%d/%d MB (%d%%)", $3, $2, $3*100/$2}') | Swap: $(free -m | awk '/^Swap:/ {printf "%d/%d MB", $3, $2}')"
 
-# --- 1. opencode-web (systemd) ---
+# --- 1. opencode-service (systemd) ---
 if [[ "${REFRESH_OPENCODE}" == "true" ]]; then
-  log "--- opencode-web ---"
-  if sudo -n systemctl restart opencode-web 2>&1; then
+  log "--- opencode-service ---"
+  if sudo -n systemctl restart opencode-service 2>&1; then
     sleep 8
-    if systemctl is-active --quiet opencode-web; then
-      log "[+] opencode-web reiniciado y activo"
+    if systemctl is-active --quiet opencode-service; then
+      log "[+] opencode-service reiniciado y activo"
     else
-      log "[!] opencode-web NO quedó activo tras reinicio"
-      FAILED="${FAILED} opencode-web"
+      log "[!] opencode-service NO quedó activo tras reinicio"
+      FAILED="${FAILED} opencode-service"
     fi
   else
-    log "[!] sin permiso sudo para systemctl, se omite opencode-web"
-    FAILED="${FAILED} opencode-web(sudo)"
+    log "[!] sin permiso sudo para systemctl, se omite opencode-service"
+    FAILED="${FAILED} opencode-service(sudo)"
   fi
 else
-  log "--- opencode-web omitido (REFRESH_OPENCODE=false) ---"
+  log "--- opencode-service omitido (REFRESH_OPENCODE=false) ---"
 fi
 
 # --- 2. hermes-webui (systemd) ---
-# Mismo caso que opencode-web: servicio host-native de larga vida que acumula
+# Mismo caso que opencode-service: servicio host-native de larga vida que acumula
 # páginas en swap estando inactivo (medido: 1.2 GB). Reinicio + health-check real
 # (activo en systemd Y respondiendo HTTP), nunca un "reiniciado" a ciegas.
 if [[ "${REFRESH_HERMES_WEBUI}" == "true" ]]; then
