@@ -188,8 +188,8 @@ if [[ "${CLEAN_STEEL_SESSIONS}" == "true" ]]; then
   log "--- steel session cleanup ---"
   _steel_cleanup="${AI_ASSISTANT_DIR}/steel/scripts/cleanup_sessions.sh"
   if [[ -x "${_steel_cleanup}" ]]; then
-    _out="$("${_steel_cleanup}" 2>&1)"
-    log "$(printf '%s' "${_out}" | tail -n 1)"
+    # Registrar todo (liberadas, recicladas), no solo la última línea.
+    while IFS= read -r _line; do log "${_line}"; done < <("${_steel_cleanup}" 2>&1)
   else
     log "[!] no se encontró ${_steel_cleanup}"
   fi
