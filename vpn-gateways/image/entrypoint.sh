@@ -150,6 +150,9 @@ fi
 log "Tailscale up: $("${ts[@]}" ip -4) as vpn-${GW_NAME:-gateway}, routes='${GW_ROUTES:-}' exit-node=${GW_EXIT_NODE:-no}"
 
 # --------------------------------------------------- 3. Egress proxy ----------
+# Clients arrive from the Docker bridge gateway of this project's network (any
+# private range, e.g. 192.168.x.1): allow private sources only. The port itself
+# is published on 172.17.0.1, so nothing outside the server can reach it.
 if [[ "${GW_EXIT_PROXY:-no}" == "yes" ]]; then
   cat > /run/tinyproxy.conf <<TP
 Port 8888
@@ -157,7 +160,9 @@ Listen 0.0.0.0
 Timeout 600
 MaxClients 100
 Allow 127.0.0.1
+Allow 10.0.0.0/8
 Allow 172.16.0.0/12
+Allow 192.168.0.0/16
 DisableViaHeader Yes
 LogLevel Warning
 TP
