@@ -59,6 +59,15 @@ cp Windscribe-Bogota-....conf instances/ws-bogota/config/wg0.conf && chmod 600 i
 * Todo el tráfico del gateway, IPv4 e IPv6, y su DNS van por la VPN.
 * **Latencia:** el tráfico va dispositivo → VPS → ubicación de la VPN. Si el VPS está lejos de ti y de la ubicación, se suman los dos trayectos.
 
+### Proxy de salida para apps del servidor (Steel)
+
+Con `GW_EXIT_PROXY=yes` y `GW_PROXY_PORT=<puerto>` el gateway corre además un proxy HTTP/HTTPS (tinyproxy) cuyo tráfico **y DNS** salen por la VPN. Se publica solo en `172.17.0.1:<puerto>` (bridge de Docker): lo alcanzan los contenedores del servidor, nunca internet. Steel lo usa por sesión: `steel-session create <url> --via <nombre>` (ver `ai-assistant/steel`).
+
+| Gateway | Proxy |
+|---|---|
+| `ws-bogota` | `http://172.17.0.1:18081` |
+| `ws-secundaria` | `http://172.17.0.1:18082` |
+
 ---
 
 ## 🛠️ Operación

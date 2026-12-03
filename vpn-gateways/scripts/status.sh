@@ -15,6 +15,9 @@ show() {
   echo "  VPN routes  : $(docker exec "${c}" ip -4 route | awk -v i="${iface}" '$0 ~ "dev "i {print $1}' | paste -sd' ' -)"
   echo "  Headscale   : $(docker exec "${c}" tailscale --socket=/run/tailscale/tailscaled.sock status --self --peers=false 2>/dev/null | head -1)"
   echo "  Published   : $(env_get GW_ROUTES)"
+  if [[ "$(env_get GW_EXIT_PROXY)" == "yes" ]]; then
+    echo "  Egress proxy: http://172.17.0.1:$(env_get GW_PROXY_PORT) ($(docker exec "${c}" sh -c 'pgrep tinyproxy >/dev/null && echo running || echo DOWN'))"
+  fi
 }
 
 if [[ -n "${1:-}" ]]; then show "$1"; exit 0; fi

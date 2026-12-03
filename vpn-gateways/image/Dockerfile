@@ -11,7 +11,7 @@ FROM tailscale/tailscale:${TAILSCALE_VERSION} AS tailscale
 FROM alpine:3.22
 RUN apk add --no-cache \
       bash ca-certificates iproute2 iptables iputils-ping jq \
-      openvpn openconnect vpnc \
+      openvpn openconnect vpnc tinyproxy \
       wireguard-tools wireguard-tools-wg-quick
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/
 # wg-quick always writes net.ipv4.conf.all.src_valid_mark for full-tunnel configs;

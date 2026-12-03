@@ -1,0 +1,7 @@
+# Added by scripts/common.sh when the instance sets GW_EXIT_PROXY=yes: publishes
+# the gateway's egress proxy ONLY on the Docker bridge address (172.17.0.1), so
+# local containers (Steel) can use it and nothing outside the server can.
+services:
+  gateway:
+    ports:
+      - "${GW_PROXY_BIND:-172.17.0.1}:${GW_PROXY_PORT:?set GW_PROXY_PORT in the instance .env}:8888"

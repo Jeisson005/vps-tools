@@ -8,6 +8,10 @@
 #   GW_NAME, GW_ROUTES, HEADSCALE_SERVER_URL, TS_AUTHKEY (first start only)
 #   GW_EXIT_NODE        yes = internet exit through the VPN (commercial VPNs:
 #                       Windscribe...). Implies VPN_FULL_TUNNEL=yes.
+#   GW_EXIT_PROXY       yes = also run an HTTP/HTTPS proxy (tinyproxy, port 8888)
+#                       whose traffic and DNS leave through the VPN. Published only
+#                       on the Docker bridge (docker-compose.proxy.yml) so local
+#                       browsers (Steel) can opt in per session.
 #   VPN_TYPE            openvpn | openconnect | wireguard
 #   VPN_ROUTES          CIDRs to route through the VPN (comma/space separated).
 #                       Empty = use the routes the VPN server pushes.
@@ -145,7 +149,23 @@ fi
 "${ts[@]}" "${up[@]}"
 log "Tailscale up: $("${ts[@]}" ip -4) as vpn-${GW_NAME:-gateway}, routes='${GW_ROUTES:-}' exit-node=${GW_EXIT_NODE:-no}"
 
-# ------------------------------------------------------------- 3. Watch -------
+# --------------------------------------------------- 3. Egress proxy ----------
+if [[ "${GW_EXIT_PROXY:-no}" == "yes" ]]; then
+  cat > /run/tinyproxy.conf <<TP
+Port 8888
+Listen 0.0.0.0
+Timeout 600
+MaxClients 100
+Allow 127.0.0.1
+Allow 172.16.0.0/12
+DisableViaHeader Yes
+LogLevel Warning
+TP
+  tinyproxy -d -c /run/tinyproxy.conf & PIDS+=($!)
+  log "egress proxy :8888 (traffic and DNS through the VPN)"
+fi
+
+# ------------------------------------------------------------- 4. Watch -------
 set +e
 wait -n "${PIDS[@]}"
 log "a component stopped (VPN or tailscaled); exiting so Docker restarts the gateway"

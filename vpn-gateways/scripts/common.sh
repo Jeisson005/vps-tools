@@ -14,8 +14,10 @@ need_instance() {
 
 # docker compose for one instance: own project, variables from its .env
 dc() {
+  local files=(-f "${BASE_DIR}/docker-compose.yml")
+  [[ "$(env_get GW_EXIT_PROXY)" == "yes" ]] && files+=(-f "${BASE_DIR}/docker-compose.proxy.yml")
   docker compose -p "vpngw-${NAME}" --project-directory "${BASE_DIR}" \
-    -f "${BASE_DIR}/docker-compose.yml" --env-file "${INSTANCE_DIR}/.env" "$@"
+    "${files[@]}" --env-file "${INSTANCE_DIR}/.env" "$@"
 }
 
 env_get() { { grep -E "^$1=" "${INSTANCE_DIR}/.env" || true; } | tail -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
