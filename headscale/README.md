@@ -14,7 +14,7 @@ Servidor de control autoalojado de código abierto para **Tailscale**, compatibl
   * **Modo 3 (Full-Tunnel / Exit Node):** Desvío total del tráfico para navegar de forma segura por el nodo que elijas.
 * **MagicDNS:** Nombres de dominio amigables para cada dispositivo (ej: `jeisson-laptop.vpn.jeisson.top`).
 * **DERP Server Embebido:** Conexión garantizada incluso detrás de firewalls restrictivos o CGNAT.
-* **Headscale-UI:** Panel web para visualizar nodos, generar claves y verificar rutas.
+* **Panel web** (`https://<dominio>/web/`): dispositivos (renombrar, eliminar, registrar), llaves de preautenticación y usuarios.
 
 ---
 
@@ -26,6 +26,12 @@ cd headscale
 ```
 
 Puertos públicos: `443/tcp` (control + relevo DERP vía nginx) y `3478/udp` (STUN del DERP propio): debe estar en ufw (`start.sh`) y en la lista DOCKER-USER (`setup/scripts/13_docker_ufw.sh`, incluido por defecto).
+
+### Panel web
+
+Angular 22 + Taiga UI 5 en `web/` (mismo stack y base que los demás paneles propios). `./scripts/deploy_ui.sh` lo compila con Docker, crea una llave de API de Headscale solo para el panel y escribe `../nginx/auth/headscale_panel.secret` (ignorado por git).
+
+Seguridad: la llave **no llega al navegador**. El vhost pide la contraseña compartida de nginx en `/web/` y en `/web/api/`, y en `/web/api/` exige la cabecera `X-Panel: 1` (CSRF), agrega `include /etc/nginx/auth/headscale_panel.secret;` y reenvía a `http://headscale:8080/api/`.
 
 ### VPS como salida a internet (exit node)
 
