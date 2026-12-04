@@ -13,18 +13,36 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 import httpx
 
-app = FastAPI(title="Headscale Client & Connectivity Diagnostic Suite", version="1.4.0")
+app = FastAPI(title="Headscale Client & Connectivity Diagnostic Suite", version="2.0.0")
+
+# This tool changes /etc/hosts, routes, systemd units and Tailscale: it must only
+# answer this machine. It listens on 127.0.0.1 (WEB_HOST); the Host check stops
+# DNS rebinding, and X-Panel on every API call stops other websites (CSRF) and
+# plain cross-origin reads of the config (which holds the pre-auth key).
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+
+
+@app.middleware("http")
+async def local_panel_only(request, call_next):
+    host = (request.headers.get("host") or "").lower()
+    host = host.rsplit(":", 1)[0] if not host.endswith("]") else host
+    if host not in LOCAL_HOSTS:
+        return JSONResponse({"error": "local access only"}, status_code=403)
+    if request.url.path.startswith("/api/") and request.headers.get("x-panel") != "1":
+        return JSONResponse({"error": "missing X-Panel header"}, status_code=403)
+    return await call_next(request)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CLIENT_DIR = os.path.dirname(BASE_DIR)
 DEFAULT_LIST = os.path.join(CLIENT_DIR, "domains.default.txt")
 CUSTOM_LIST = os.path.join(CLIENT_DIR, "domains.custom.txt")
 ROUTES_FILE = os.path.join(CLIENT_DIR, "routes.json")
-STATIC_DIR = os.path.join(BASE_DIR, "static")
+# Angular + Taiga panel (headscale-client/ui), built on the host into ui/dist/browser
+# (the compose service bind-mounts the whole folder, so it is not built in the image).
+PANEL_DIR = os.path.join(BASE_DIR, "..", "ui", "dist", "browser")
 ENV_FILE = os.path.join(CLIENT_DIR, ".env")
 TAILSCALED_DEFAULT_CONFIG = "/etc/default/tailscaled"
 
-os.makedirs(STATIC_DIR, exist_ok=True)
 
 class ModeRequest(BaseModel):
     mode: str # 'full' or 'mesh'
@@ -1143,11 +1161,11 @@ async def diagnose_single(req: SingleDiagnoseRequest):
     res = await check_domain_deep(domain, domain, "Personalizado")
     return res
 
-@app.get("/")
-async def serve_index():
-    return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+# Panel files last, so the API routes take precedence.
+if os.path.isdir(PANEL_DIR):
+    app.mount("/", StaticFiles(directory=PANEL_DIR, html=True), name="panel")
 
 if __name__ == "__main__":
     import uvicorn
     port = int(get_env_var("WEB_PORT", "30701"))
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    uvicorn.run(app, host=get_env_var("WEB_HOST", "127.0.0.1"), port=port)

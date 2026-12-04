@@ -15,11 +15,11 @@ headscale-client/
 ├── Dockerfile                  # Contenedor con herramientas de red y diagnóstico
 ├── scripts/
 │   ├── vpn.sh                  # Gestor CLI de VPN, modos, proxy y arranque
-│   └── diagnose.sh             # Motor CLI de diagnóstico en 4 capas (DNS, TCP, TLS, HTTP)
+│   ├── diagnose.sh             # Motor CLI de diagnóstico en 4 capas (DNS, TCP, TLS, HTTP)
+│   └── build_ui.sh             # Compila el panel (ui/) en ui/dist/browser
+├── ui/                         # Panel: Angular 22 + Taiga UI 5 (mismo stack que los demás paneles)
 └── web/
-    ├── app.py                  # API FastAPI para control, proxy y diagnósticos
-    └── static/
-        └── index.html          # Dashboard visual con 3 pestañas (Zinc Theme)
+    └── app.py                  # API FastAPI para control, proxy y diagnósticos; sirve ui/dist/browser
 ```
 
 ---
@@ -78,7 +78,9 @@ El script `scripts/vpn.sh` te permite controlar todas las facetas de tu VPN:
 ## 🌐 3. Panel Web Local en tu Laptop (3 Pestañas)
 
 Abre en tu navegador:
-👉 **[http://localhost:30701](http://localhost:30701)**
+👉 **[http://localhost:30701](http://localhost:30701)** (antes: `./scripts/build_ui.sh`, luego `docker compose up -d --build`)
+
+**Seguridad:** el panel cambia `/etc/hosts`, rutas, unidades de systemd y Tailscale, así que solo atiende a esta máquina: escucha en `127.0.0.1` (`WEB_HOST`), rechaza otro `Host` (DNS rebinding) y exige la cabecera `X-Panel: 1` en toda la API, que el panel envía sola y que una página web ajena no puede enviar (CSRF). Antes escuchaba en `0.0.0.0` sin autenticación: cualquier equipo de la red podía usarlo.
 
 ### 📑 Pestañas del Panel:
 1. 🌐 **Control & Malla VPN:**

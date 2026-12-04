@@ -1,0 +1,131 @@
+<p class="kit-muted muted-head">Compara un dominio por tu conexión directa (ISP) y por el túnel del VPS, IP por IP, y si está bloqueado lo enruta por la VPN.</p>
+<form class="search" (ngSubmit)="run()">
+  <tui-textfield tuiTextfieldSize="m" iconStart="@tui.globe" class="grow"><input tuiInput name="d" [(ngModel)]="domain" placeholder="p. ej. netflix.com" /></tui-textfield>
+  <button tuiButton size="m" type="submit" iconStart="@tui.microscope" [loading]="running()" [disabled]="!domain.trim()">Diagnosticar</button>
+</form>
+@if (running()) { <progress tuiProgressBar size="xs" class="sec"></progress> }
+
+@if (data(); as d) {
+  @let r = rec();
+  <div tuiNotification [appearance]="r.tone" class="sec">
+    <div class="rec">
+      <div><strong>{{ r.title }}</strong><div class="kit-small">{{ r.desc }}</div></div>
+      <div class="row">
+        @if (r.connect) { <button tuiButton size="s" (click)="connect()">Conectar VPN</button> }
+        @if (r.pin) { <button tuiButton size="s" iconStart="@tui.pin" (click)="pin()">Fijar {{ d.best_working_ip || 'IP óptima' }} en /etc/hosts + VPN</button> }
+        @if (r.route) { <button tuiButton size="s" appearance="secondary" iconStart="@tui.zap" (click)="routeAll()">Enrutar solo IPs</button> }
+      </div>
+    </div>
+  </div>
+
+  <section class="kit-card sec">
+    <div class="kit-card-head"><h3>1. DNS y registros</h3><span tuiBadge appearance="info">{{ d.dns.total_ips }} IPs</span></div>
+    <dl class="kit-facts">
+      <dt>IPv4</dt><dd class="kit-mono">{{ d.dns.ipv4.length ? d.dns.ipv4.join(', ') : 'Ninguna' }}</dd>
+      <dt>IPv6</dt><dd class="kit-mono">{{ d.dns.ipv6.length ? d.dns.ipv6.join(', ') : 'Ninguna' }}</dd>
+      <dt>CNAME / CDN</dt><dd class="kit-mono">{{ d.dns.cnames.length ? d.dns.cnames.join(' → ') : 'Directo (registro A)' }}</dd>
+    </dl>
+  </section>
+
+  <div class="kit-grid-2 sec">
+    <section class="kit-card">
+      <div class="kit-card-head"><h3>Red local (ISP)</h3>
+        <span tuiBadge [appearance]="d.http_local.success ? 'positive' : 'negative'">{{ d.http_local.success ? 'HTTP ' + d.http_local.status_code : (d.http_local.error || 'Sin acceso') }}</span></div>
+      <dl class="kit-facts">
+        <dt>Código HTTP</dt><dd>{{ d.http_local.status_code || '000 (sin respuesta)' }}</dd>
+        <dt>Tiempo</dt><dd>{{ d.http_local.total_time_ms }} ms</dd>
+        <dt>TLS / SNI</dt><dd>{{ d.tls_local.status === 'OK' ? 'Válido' : d.tls_local.status }}</dd>
+        <dt>Certificado</dt><dd>{{ d.tls_local.cert?.issuer || 'No disponible' }}</dd>
+        <dt>URL final</dt><dd class="kit-mono">{{ d.http_local.final_url || '—' }}</dd>
+      </dl>
+      <div class="hops kit-small kit-muted">Saltos: {{ hops(d.http_local) }}</div>
+    </section>
+    <section class="kit-card">
+      <div class="kit-card-head"><h3>Por el VPS (100.64.0.4:1080)</h3>
+        <span tuiBadge [appearance]="!d.vpn_connected ? 'neutral' : d.http_vps.success ? 'positive' : 'negative'">{{ !d.vpn_connected ? 'VPN apagada' : d.http_vps.success ? 'HTTP ' + d.http_vps.status_code : (d.http_vps.error || 'Falla') }}</span></div>
+      @if (d.vpn_connected) {
+        <dl class="kit-facts">
+          <dt>Código HTTP</dt><dd>{{ d.http_vps.status_code || '000' }}</dd>
+          <dt>Tiempo</dt><dd>{{ d.http_vps.total_time_ms }} ms</dd>
+          <dt>Servidor</dt><dd>{{ d.http_vps.server_header || '—' }}</dd>
+          <dt>URL final</dt><dd class="kit-mono">{{ d.http_vps.final_url || '—' }}</dd>
+        </dl>
+        <div class="hops kit-small kit-muted">Saltos: {{ hops(d.http_vps) }}</div>
+      } @else {
+        <p class="kit-muted kit-small">Prueba omitida: la VPN no está activa.</p>
+      }
+    </section>
+  </div>
+
+  <section class="sec">
+    <div class="kit-card-head"><h3>3. IP por IP (local vs VPS)</h3><span tuiBadge appearance="neutral">{{ (d.ip_tests || []).length }} IPs</span></div>
+    <div class="kit-table-wrap">
+      <table tuiTable size="s">
+        <thead><tr><th tuiTh>IP</th><th tuiTh>Ping</th><th tuiTh>TCP</th><th tuiTh>TLS/SNI</th><th tuiTh>HTTP local</th><th tuiTh>HTTP VPS</th><th tuiTh>Veredicto</th><th tuiTh></th></tr></thead>
+        <tbody>
+          @for (t of d.ip_tests || []; track t.ip) {
+            <tr>
+              <td tuiTd class="kit-mono kit-nowrap">{{ t.ip }} @if (d.best_working_ip === t.ip) { <span tuiBadge appearance="info">Óptima</span> }</td>
+              <td tuiTd><span tuiBadge [appearance]="ping(t).tone">{{ ping(t).text }}</span></td>
+              <td tuiTd><div class="tags"><span tuiBadge [appearance]="tcp(t.tcp_80, 80).tone">{{ tcp(t.tcp_80, 80).text }}</span><span tuiBadge [appearance]="tcp(t.tcp_443, 443).tone">{{ tcp(t.tcp_443, 443).text }}</span></div></td>
+              <td tuiTd><span tuiBadge [appearance]="tls(t).tone">{{ tls(t).text }}</span></td>
+              <td tuiTd><span tuiBadge [appearance]="localHttp(t).tone" [tuiHint]="localHttp(t).title || null">{{ localHttp(t).text }}</span></td>
+              <td tuiTd><span tuiBadge [appearance]="vpsHttp(t).tone">{{ vpsHttp(t).text }}</span></td>
+              <td tuiTd><span tuiBadge [appearance]="verdict(t).tone">{{ verdict(t).text }}</span></td>
+              <td tuiTd class="right kit-nowrap">
+                @if (!(t.is_routed || t.verdict === 'SOLUCIONADO_ENRUTADA')) {
+                  <button tuiButton size="xs" (click)="pin(t.ip)" [tuiHint]="'Fijar el dominio a esta IP en /etc/hosts y enrutarla por la VPN'">Fijar</button>
+                  <button tuiButton size="xs" appearance="secondary" (click)="routeOne(t.ip)" [tuiHint]="'Solo agregar la ruta para esta IP'">Ruta</button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td tuiTd colspan="8" class="kit-empty">No se resolvieron IPv4 para pruebas individuales.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
+
+<section class="sec">
+  <div class="kit-card-head">
+    <div><h3>Dominios fijados en /etc/hosts</h3><span class="kit-small kit-muted">Fijan un dominio a una IP verificada que va por la VPN (inmune a la rotación de CDNs).</span></div>
+    <div class="row">
+      <button tuiButton size="xs" appearance="secondary" iconStart="@tui.refresh-cw" (click)="loadLists()">Actualizar</button>
+      <button tuiButton size="xs" appearance="secondary-destructive" (click)="clearHosts()">Limpiar todo</button>
+    </div>
+  </div>
+  <div class="kit-table-wrap">
+    <table tuiTable size="s">
+      <thead><tr><th tuiTh>Dominio</th><th tuiTh>IP</th><th tuiTh>Enrutamiento</th><th tuiTh></th></tr></thead>
+      <tbody>
+        @for (h of hosts(); track h.domain) {
+          <tr><td tuiTd class="kit-mono">{{ h.domain }}</td><td tuiTd class="kit-mono">{{ h.ip }}</td><td tuiTd><span tuiBadge appearance="positive">tailscale0</span></td>
+            <td tuiTd class="right"><button tuiButton size="xs" appearance="flat-destructive" (click)="unpin(h)">Quitar</button></td></tr>
+        } @empty { <tr><td tuiTd colspan="4" class="kit-empty">No hay dominios fijados.</td></tr> }
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="kit-card-head">
+    <div><h3>Rutas por la VPN (ip route)</h3><span class="kit-small kit-muted">Rutas /32 por tailscale0 para saltar bloqueos sin alterar el resto de tu internet.</span></div>
+    <div class="row">
+      <button tuiButton size="xs" appearance="secondary" iconStart="@tui.refresh-cw" (click)="loadLists()">Actualizar</button>
+      <button tuiButton size="xs" appearance="secondary-destructive" (click)="clearRoutes()">Limpiar todo</button>
+    </div>
+  </div>
+  <div class="kit-table-wrap">
+    <table tuiTable size="s">
+      <thead><tr><th tuiTh>IP</th><th tuiTh>Dominio</th><th tuiTh>Creada</th><th tuiTh></th></tr></thead>
+      <tbody>
+        @for (r of routes(); track r.ip) {
+          <tr><td tuiTd class="kit-mono">{{ r.ip }}/32</td><td tuiTd>{{ r.domain }}</td><td tuiTd class="kit-small kit-muted">{{ r.created_at }}</td>
+            <td tuiTd class="right"><button tuiButton size="xs" appearance="flat-destructive" (click)="unroute(r)">Quitar</button></td></tr>
+        } @empty { <tr><td tuiTd colspan="4" class="kit-empty">No hay rutas activas.</td></tr> }
+      </tbody>
+    </table>
+  </div>
+</section>

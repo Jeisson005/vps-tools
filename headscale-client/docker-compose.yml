@@ -11,6 +11,8 @@ services:
       - CLIENT_HOSTNAME=${CLIENT_HOSTNAME:-laptop}
       - EXIT_NODE=${EXIT_NODE:-100.64.0.4}
       - WEB_PORT=${WEB_PORT:-30701}
+      # Local only: this panel changes /etc/hosts, routes, systemd and Tailscale.
+      - WEB_HOST=${WEB_HOST:-127.0.0.1}
     volumes:
       - /var/run/tailscale/tailscaled.sock:/var/run/tailscale/tailscaled.sock
       - /etc/default/tailscaled:/etc/default/tailscaled
