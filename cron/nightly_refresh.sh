@@ -195,6 +195,19 @@ if [[ "${CLEAN_STEEL_SESSIONS}" == "true" ]]; then
   fi
 fi
 
+# --- 6b. Steel: el parche del visor sigue aplicado y la imagen no cambió ---
+_steel_check="${AI_ASSISTANT_DIR}/steel/patches/check_patch.sh"
+if [[ -x "${_steel_check}" ]]; then
+  log "--- steel viewer patch check ---"
+  if _out="$("${_steel_check}" 2>&1)"; then
+    log "[+] steel patch OK (aplicado en los 3 workers, imagen fijada)"
+  else
+    while IFS= read -r _line; do log "    ${_line}"; done <<<"${_out}"
+    log "[!] steel patch: revisar ai-assistant/steel/patches/README.md"
+    FAILED="${FAILED} steel-patch"
+  fi
+fi
+
 # --- 7. Journal vacuum (evita que /var/log crezca sin control) ---
 if [[ -n "${JOURNAL_VACUUM_SIZE}" && "${JOURNAL_VACUUM_SIZE}" != "0" ]]; then
   log "--- journal vacuum (${JOURNAL_VACUUM_SIZE}) ---"
