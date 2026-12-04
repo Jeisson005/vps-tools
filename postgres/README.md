@@ -45,6 +45,38 @@ Follow these steps to get the database running for the first time:
    - Direct: `docker compose exec db psql -U your_user -d your_db`
    - Via PgBouncer: `psql -h 127.0.0.1 -p 5432 -U your_user -d your_db`
 
+## One database per application
+
+This Postgres is shared: every app gets its own database and its own login role,
+and cannot open the others' databases (CONNECT is revoked from PUBLIC).
+
+```bash
+# Generates the password into ./<name>.db-password (mode 600, never printed)
+bash scripts/create_app_db.sh myapp
+# Or reuse a password the app already has in its own .env
+APP_DB_PASSWORD="$MYAPP_DB_PASSWORD" bash scripts/create_app_db.sh myapp
+```
+
+Apps in Docker join the shared network (`POSTGRES_APPS_NETWORK`, default `postgres-apps`)
+and connect through PgBouncer:
+
+```yaml
+services:
+  app:
+    environment:
+      DATABASE_URL: postgres://myapp:${MYAPP_DB_PASSWORD}@vps-pgbouncer:5432/myapp?sslmode=disable
+    networks: [default, postgres-apps]
+networks:
+  postgres-apps:
+    external: true
+```
+
+PgBouncer runs in transaction mode: drivers that use unnamed prepared statements
+(lib/pq, psycopg, node-postgres) work as is; an app that needs session features
+(LISTEN/NOTIFY, advisory locks across statements) uses `vps-postgres:5432` instead.
+PgBouncer's host port listens on `127.0.0.1` by default (`PGBOUNCER_BIND`): Docker-published
+ports bypass ufw.
+
 ## Available Commands
 
 ### Backups (one dump per database)

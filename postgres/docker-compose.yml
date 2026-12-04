@@ -7,6 +7,10 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./scripts/init-pgbouncer.sql:/docker-entrypoint-initdb.d/init-pgbouncer.sql:ro
     restart: unless-stopped
+    networks:
+      default:
+      apps:
+        aliases: [vps-postgres]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
@@ -61,8 +65,15 @@ services:
     volumes:
       - ./pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
       - ./pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    # Apps in Docker connect through the shared network (host vps-pgbouncer);
+    # the host port is for tools on the VPS itself. Docker-published ports
+    # bypass ufw, so only set PGBOUNCER_BIND=0.0.0.0 behind another firewall.
     ports:
-      - "0.0.0.0:5432:5432"
+      - "${PGBOUNCER_BIND:-127.0.0.1}:${PGBOUNCER_PORT:-5432}:5432"
+    networks:
+      default:
+      apps:
+        aliases: [vps-pgbouncer]
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
@@ -87,3 +98,10 @@ services:
 
 volumes:
   pgdata:
+
+networks:
+  default:
+  # Shared with the apps that use this Postgres (each with its own database
+  # and user: scripts/create_app_db.sh). Apps join it as an external network.
+  apps:
+    name: ${POSTGRES_APPS_NETWORK:-postgres-apps}
