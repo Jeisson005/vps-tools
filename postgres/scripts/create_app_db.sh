@@ -34,7 +34,7 @@ fi
 
 # Values go in as psql variables (:'pw'), so they are quoted by psql itself.
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
-  -v app="$NAME" -v pw="$PASSWORD" -q <<'SQL'
+  -v app="$NAME" -v pw="$PASSWORD" -v admindb="$POSTGRES_DB" -q <<'SQL'
 SELECT format('CREATE ROLE %I LOGIN', :'app')
  WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'app') \gexec
 SELECT format('ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', :'app', :'pw') \gexec
@@ -42,5 +42,8 @@ SELECT format('CREATE DATABASE %I OWNER %I', :'app', :'app')
  WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'app') \gexec
 SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', :'app') \gexec
 SELECT format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO %I', :'app', :'app') \gexec
+-- The admin databases are not for apps either (superusers keep access).
+SELECT format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', :'admindb') \gexec
+REVOKE CONNECT, TEMPORARY ON DATABASE postgres FROM PUBLIC;
 SQL
 echo "[+] Database '$NAME' ready (role '$NAME'). Host: vps-pgbouncer:5432 on network ${POSTGRES_APPS_NETWORK:-postgres-apps}"
